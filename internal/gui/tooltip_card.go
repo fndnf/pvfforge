@@ -17,17 +17,23 @@ var pencilIcon = ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" fill="none" st
 	`stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`))
 
 type cardState struct {
-	key    *ui.Signal[string]
-	v1, v2 *ui.Signal[string]
-	err    *ui.Signal[string]
-	adding *ui.Signal[bool]
-	filter *ui.Signal[string]
+	key           *ui.Signal[string]
+	v1, v2        *ui.Signal[string]
+	err           *ui.Signal[string]
+	adding        *ui.Signal[bool]
+	filter        *ui.Signal[string]
+	effScope      *ui.Signal[int]
+	showAllTrigs  *ui.Signal[bool]
+	showAllSkills *ui.Signal[bool]
+	showAllTags   *ui.Signal[bool]
 }
 
 func newCardState() cardState {
 	return cardState{
 		key: ui.NewSignal(""), v1: ui.NewSignal(""), v2: ui.NewSignal(""), err: ui.NewSignal(""),
 		adding: ui.NewSignal(false), filter: ui.NewSignal(""),
+		effScope: ui.NewSignal(0), showAllTrigs: ui.NewSignal(false),
+		showAllSkills: ui.NewSignal(false), showAllTags: ui.NewSignal(false),
 	}
 }
 
@@ -80,8 +86,9 @@ func (a *App) previewTab(d *doc) {
 					if it.Tooltip == nil {
 						return
 					}
-					itemCard(it.Tooltip, d.icon, it.IconNote, &cardEditor{a, d})
-					fileFacts(it)
+					ed := &cardEditor{a, d}
+					itemCard(it.Tooltip, d.icon, it.IconNote, ed)
+					sideColumn(it, ed)
 				})
 			})
 		})
@@ -161,10 +168,21 @@ func itemCard(tip *presenter.TooltipView, icon *ui.Bitmap, iconNote string, ed *
 				}
 			}
 			ed.addAttribute(tip)
-			if len(tip.SkillBonuses) > 0 {
+			if tip.Effects != nil && len(tip.Effects.ElementalProps) > 0 {
+				section()
+				for _, ep := range tip.Effects.ElementalProps {
+					plain(ep, s.Hex("#FFCC66"))
+				}
+			}
+			if len(tip.SkillBonuses) > 0 || (tip.Effects != nil && len(tip.Effects.AllSkillItems) > 0) {
 				section()
 				for _, b := range tip.SkillBonuses {
 					plain(b.Text(), s.Hex("#7FE0A8"))
+				}
+				if tip.Effects != nil {
+					for _, a := range tip.Effects.AllSkillItems {
+						plain(a.Text, s.Hex("#7FE0A8"))
+					}
 				}
 			}
 			if tip.Set != nil {
@@ -185,6 +203,7 @@ func itemCard(tip *presenter.TooltipView, icon *ui.Bitmap, iconNote string, ed *
 					packageLine(p)
 				}
 			}
+			detailShown := false
 			for _, f := range tip.Fields(presenter.GroupExplain) {
 				if ed == nil && !f.Present {
 					continue
@@ -198,8 +217,9 @@ func itemCard(tip *presenter.TooltipView, icon *ui.Bitmap, iconNote string, ed *
 						return rarityColor(f.Color)
 					}))
 				})
-				if f.Section == "[basic explain]" && tip.DetailExplain != "" {
+				if !detailShown && (f.Section == "[basic explain]" || f.Section == "[explain]") && tip.DetailExplain != "" {
 					plain(strings.ReplaceAll(tip.DetailExplain, "%%", "%"), s.Palette.TextMuted)
+					detailShown = true
 				}
 			}
 			if len(tip.Dialogs) > 0 {
@@ -208,6 +228,12 @@ func itemCard(tip *presenter.TooltipView, icon *ui.Bitmap, iconNote string, ed *
 				for _, dlg := range tip.Dialogs {
 					plain(strings.ReplaceAll(dlg, "%%", "%"), s.Hex("#D9C79E"))
 				}
+			}
+			if summary := presenter.EffectsSummary(tip.Effects); summary != "" {
+				section()
+				ui.Row().Style(s.Width(s.Fill), s.Padding(2, 6), s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Text(summary).Style(s.FontSize(12), s.TextColor(colLink), s.Grow(1), s.MinWidth(0))
+				})
 			}
 		})
 	})
@@ -371,6 +397,37 @@ func setBlock(set *domain.SetInfo, curPath string, ed *cardEditor) {
 			for _, ex := range tier.Explains {
 				ui.Text(strings.ReplaceAll(ex, "%%", "%")).Style(s.Width(s.Fill), s.Padding(0, 6), s.LineHeight(1.55), s.TextColor(colSetText))
 			}
+			if tier.Effects != nil && !tier.Effects.Empty() {
+				for _, ep := range tier.Effects.ElementalProps {
+					ui.Text(ep).Style(s.Width(s.Fill), s.Padding(0, 6), s.TextColor(s.Hex("#FFCC66")))
+				}
+				for _, a := range tier.Effects.AllSkillItems {
+					ui.Text(a.Text).Style(s.Width(s.Fill), s.Padding(0, 6), s.TextColor(colSetText))
+				}
+				for _, g := range presenter.GroupSkillDataMods(tier.Effects.SkillDataMods) {
+					name := g.SkillName
+					if name == "" {
+						name = fmt.Sprintf("技能 #%d", g.SkillID)
+					}
+					var parts []string
+					for _, r := range g.Rows {
+						parts = append(parts, r.Text)
+					}
+					ui.Text(fmt.Sprintf("%s [%s]：%s", g.JobLabel, name, strings.Join(parts, "；"))).
+						Style(s.Width(s.Fill), s.Padding(0, 6), s.FontSize(12), s.LineHeight(1.5), s.TextColor(colSetText))
+				}
+				for _, tr := range tier.Effects.Triggers {
+					ui.Text("触发："+compactTriggerLine(tr)).
+						Style(s.Width(s.Fill), s.Padding(0, 6), s.FontSize(12), s.LineHeight(1.5), s.TextColor(s.Hex("#9CC8E8")))
+				}
+				for _, raw := range tier.Effects.RawEffects {
+					txt := raw.Text
+					if txt == "" {
+						txt = raw.Raw
+					}
+					ui.Text(txt).Style(s.Width(s.Fill), s.Padding(0, 6), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				}
+			}
 		})
 	}
 }
@@ -530,7 +587,439 @@ func (ed *cardEditor) addAttribute(tip *presenter.TooltipView) {
 	})
 }
 
-func fileFacts(it *presenter.ItemView) {
+func sideColumn(it *presenter.ItemView, ed *cardEditor) {
+	eff := it.Tooltip.Effects
+	hasEffects := eff != nil && !eff.Empty()
+	if !hasEffects {
+		fileFacts(it, ed, false)
+		return
+	}
+	ui.Column().Style(s.Grow(1), s.Basis(400), s.MinWidth(320), s.MaxWidth(520), s.Gap(16)).Children(func() {
+		effectsPanel(eff, ed)
+		fileFacts(it, ed, true)
+	})
+}
+
+func effectsPanel(eff *domain.EffectBundle, ed *cardEditor) {
+	st := ed.d.card
+	if !eff.HasPVP() && st.effScope.Peek() != 0 {
+		st.effScope.Set(0)
+	}
+	ui.Column().Label("脚本特效").Style(
+		s.Width(s.Fill), s.Background(colCard), s.BorderWidth(1), s.BorderColor(colCardLine),
+		s.Radius(6), s.Padding(12), s.Gap(10),
+	).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+			ui.Column().Style(s.Gap(1)).Children(func() {
+				ui.Text("实际生效逻辑").Style(s.FontSize(14), s.FontWeight(s.Semibold))
+				ui.Text("脚本解析 · 点击行号定位源码，点击链接查看关联文件").Style(s.FontSize(11), stMuted)
+			})
+			if eff.HasPVP() {
+				ui.Segmented(st.effScope, "默认", "决斗场").Label("生效范围")
+			}
+		})
+
+		ui.DynamicOn(st.effScope.Get, func(scope int) {
+			if scope == 1 && eff.HasPVP() {
+				pvpEffectsBody(eff, ed)
+				return
+			}
+			pveEffectsBody(eff, ed)
+		})
+	})
+}
+
+func pveEffectsBody(eff *domain.EffectBundle, ed *cardEditor) {
+	st := ed.d.card
+	if len(eff.ElementalProps) > 0 || len(eff.AllSkillItems) > 0 {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+			if len(eff.ElementalProps) > 0 {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
+					for _, ep := range eff.ElementalProps {
+						tag(ep, s.Hex("#FFCC66"))
+					}
+				})
+			}
+			for _, a := range eff.AllSkillItems {
+				span := a.Span
+				effectRowBox(ed, span, func() {
+					ui.Text(a.Text).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(s.Hex("#7FE0A8")), s.LineHeight(1.45))
+					lineJumpLabel(span)
+				})
+			}
+		})
+	}
+
+	if len(eff.SkillDataMods) > 0 {
+		skillModsSection("技能修正", eff.SkillDataMods, eff.SkillDataSpan, ed, st.showAllSkills)
+	}
+
+	if len(eff.Triggers) > 0 {
+		triggersSection("触发特效", eff.Triggers, ed, st.showAllTrigs)
+	}
+
+	if len(eff.RawEffects) > 0 {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+			ui.Text(fmt.Sprintf("其他脚本特效（%d）", len(eff.RawEffects))).Style(s.FontSize(12), s.FontWeight(s.Medium), stMuted)
+			for _, raw := range eff.RawEffects {
+				span := raw.Span
+				effectRowBox(ed, span, func() {
+					if raw.Text != "" {
+						ui.Text(raw.Text).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.LineHeight(1.45))
+					} else {
+						ui.Text("⚠ "+raw.Raw).Style(s.Grow(1), s.MinWidth(0), stMono, s.FontSize(11), stMuted, s.LineHeight(1.45))
+					}
+					lineJumpLabel(span)
+				})
+			}
+		})
+	}
+}
+
+func pvpEffectsBody(eff *domain.EffectBundle, ed *cardEditor) {
+	st := ed.d.card
+	effectRowBox(ed, eff.PvpSpan, func() {
+		ui.Text("决斗场（[pvp]）另有定义").Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(s.Hex("#E5B567")))
+		lineJumpLabel(eff.PvpSpan)
+	})
+	if len(eff.PvpStats) > 0 {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.Padding(6, 8), s.Radius(4), s.Background(s.RGBA(255, 255, 255, 0.03))).Children(func() {
+			ui.Text("决斗场属性覆写").Style(s.FontSize(11), stMuted)
+			for _, sf := range eff.PvpStats {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					ui.Text(sf.Label).Style(s.Width(112), s.NoShrink(true), s.FontSize(12), stMuted)
+					ui.Text(sf.Value).Style(s.FontSize(12), s.TextColor(s.Hex("#68D5ED")))
+				})
+			}
+		})
+	}
+	if len(eff.PvpSkillMods) > 0 {
+		skillModsSection("决斗场技能修正", eff.PvpSkillMods, eff.PvpSpan, ed, st.showAllSkills)
+	}
+	if len(eff.PvpTriggers) > 0 {
+		triggersSection("决斗场触发特效", eff.PvpTriggers, ed, st.showAllTrigs)
+	}
+}
+
+func skillModsSection(title string, mods []domain.SkillDataMod, defaultSpan domain.LineSpan, ed *cardEditor, expanded *ui.Signal[bool]) {
+	groups := presenter.GroupSkillDataMods(mods)
+	const maxCollapsed = 6
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+			ui.Text(fmt.Sprintf("%s（%d 组 / %d 项）", title, len(groups), len(mods))).Style(s.FontSize(12), s.FontWeight(s.Medium), stMuted)
+			if defaultSpan.StartLine > 0 {
+				ui.ButtonBase().Label("跳到技能修正代码").OnClick(func() { ed.a.jumpToCodeSpan(ed.d, defaultSpan) }).
+					Style(s.Padding(1, 5), s.Radius(3), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.07)))).Children(func() {
+					lineJumpLabel(defaultSpan)
+				})
+			}
+		})
+		ui.DynamicOn(expanded.Get, func(all bool) {
+			shown := groups
+			if !all && len(groups) > maxCollapsed {
+				shown = groups[:maxCollapsed]
+			}
+			for _, g := range shown {
+				span := defaultSpan
+				if len(g.Rows) > 0 && g.Rows[0].Span.StartLine > 0 {
+					span = g.Rows[0].Span
+				}
+				name := g.SkillName
+				if name == "" {
+					name = fmt.Sprintf("技能 #%d", g.SkillID)
+				} else {
+					name = fmt.Sprintf("%s (#%d)", name, g.SkillID)
+				}
+				skillPath := g.SkillPath
+				effectCardSurface(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
+						ui.Text(fmt.Sprintf("%s · %s", g.JobLabel, name)).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(s.Hex("#7FE0A8")), s.Grow(1), s.MinWidth(0))
+						ui.Row().Style(s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+							if ed != nil && skillPath != "" {
+								refJumpButton("查看技能 →", skillPath, ed)
+							}
+							lineJumpButton(ed, span)
+						})
+					})
+					for _, r := range g.Rows {
+						ui.Text("· "+r.Text).Style(s.FontSize(12), s.LineHeight(1.45), s.TextColor(colValue))
+					}
+				})
+			}
+			if len(groups) > maxCollapsed {
+				label := fmt.Sprintf("展开其余 %d 组技能修正", len(groups)-maxCollapsed)
+				if all {
+					label = "收起技能修正"
+				}
+				ui.Button(label).OnClick(func() { expanded.Set(!all) }).Style(s.FontSize(11), s.Padding(3, 8))
+			}
+		})
+	})
+}
+
+func triggersSection(title string, trs []domain.TriggerEffect, ed *cardEditor, expanded *ui.Signal[bool]) {
+	const maxCollapsed = 8
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Text(fmt.Sprintf("%s（%d）", title, len(trs))).Style(s.FontSize(12), s.FontWeight(s.Medium), stMuted)
+		ui.DynamicOn(expanded.Get, func(all bool) {
+			shown := trs
+			if !all && len(trs) > maxCollapsed {
+				shown = trs[:maxCollapsed]
+			}
+			for _, tr := range shown {
+				triggerCard(tr, ed)
+			}
+			if len(trs) > maxCollapsed {
+				label := fmt.Sprintf("展开其余 %d 条触发特效", len(trs)-maxCollapsed)
+				if all {
+					label = "收起触发特效"
+				}
+				ui.Button(label).OnClick(func() { expanded.Set(!all) }).Style(s.FontSize(11), s.Padding(3, 8))
+			}
+		})
+	})
+}
+
+func triggerCard(tr domain.TriggerEffect, ed *cardEditor) {
+	effectCardSurface(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6)).Children(func() {
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
+				title := fmt.Sprintf("触发 #%d", tr.Index)
+				if tr.IsMultiple {
+					title += "（多分支随机）"
+				}
+				ui.Text(title).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(colValue))
+				if tr.Cooltime != "" {
+					tag("冷却 "+tr.Cooltime, colLink)
+				}
+				if len(tr.Modules) > 0 {
+					tag(summarizeModules(tr.Modules), s.Hex("#A5B4FC"))
+				}
+			})
+			lineJumpButton(ed, tr.Span)
+		})
+
+		if len(tr.Conditions) > 0 {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Start)).Children(func() {
+				ui.Text("当").Style(s.FontSize(11), s.FontWeight(s.Semibold), stMuted, s.Width(18), s.NoShrink(true), s.Padding(2, 0, 0, 0))
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					var known []string
+					var refs []domain.EffectAtom
+					var unknown []domain.EffectAtom
+					for _, c := range tr.Conditions {
+						if c.Text != "" {
+							known = append(known, c.Text)
+							if c.RefPath != "" || c.RefCount >= 2 {
+								refs = append(refs, c)
+							}
+						} else {
+							unknown = append(unknown, c)
+						}
+					}
+					if len(known) > 0 {
+						ui.Text(strings.Join(known, " · ")).Style(s.FontSize(12), s.LineHeight(1.45), s.TextColor(s.Palette.Text))
+					}
+					for _, r := range refs {
+						atomRefRow(r, ed)
+					}
+					for _, u := range unknown {
+						ui.Text("⚠ "+u.Raw).Style(stMono, s.FontSize(11), stMuted, s.LineHeight(1.4))
+					}
+				})
+			})
+		}
+
+		for bi, br := range tr.Branches {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Start)).Children(func() {
+				prefix := "则"
+				if tr.IsMultiple {
+					prefix = fmt.Sprintf("#%d", bi+1)
+				}
+				ui.Text(prefix).Style(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(s.Hex("#68D5ED")), s.Width(18), s.NoShrink(true), s.Padding(2, 0, 0, 0))
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+					if br.Weight != nil || br.Probability != nil || br.Target != "" || br.Duration != "" || len(br.PvpNotes) > 0 {
+						ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Wrap(true)).Children(func() {
+							if br.Weight != nil {
+								tag(fmt.Sprintf("分支权重 %g%%", *br.Weight), s.Hex("#C4B5FD"))
+							}
+							if br.Probability != nil {
+								tag(fmt.Sprintf("几率 %d%%", *br.Probability), s.Hex("#7FE0A8"))
+							}
+							if br.Target != "" {
+								tag("目标："+br.Target, s.Hex("#94A3B8"))
+							}
+							if br.Duration != "" {
+								tag("持续 "+br.Duration, s.Hex("#F2D388"))
+							}
+							for _, note := range br.PvpNotes {
+								tag(note, s.Hex("#E5B567"))
+							}
+						})
+					}
+					for _, act := range br.Actions {
+						if act.Text != "" {
+							c := s.Hex("#8FD3FF")
+							if act.Kind == "damage" {
+								c = s.Hex("#F2D388")
+							} else if act.Kind == "stat" || act.Kind == "buff" {
+								c = s.Hex("#7FE0A8")
+							}
+							ui.Text(act.Text).Style(s.FontSize(12), s.LineHeight(1.45), s.TextColor(c))
+							if act.RefPath != "" || act.RefCount >= 2 {
+								atomRefRow(act, ed)
+							}
+						} else {
+							ui.Text("⚠ "+act.Raw).Style(stMono, s.FontSize(11), stMuted, s.LineHeight(1.4))
+						}
+					}
+				})
+			})
+		}
+
+		for _, iss := range tr.Issues {
+			ui.Text("⚠ "+iss).Style(s.FontSize(11), s.TextColor(s.Hex("#E5B567")), s.LineHeight(1.4))
+		}
+	})
+}
+
+func effectCardSurface(body func()) {
+	ui.Column().Style(
+		s.Width(s.Fill), s.Padding(8, 10), s.Radius(5), s.Gap(5),
+		s.Background(s.RGBA(255, 255, 255, 0.03)), s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.06)),
+	).Children(body)
+}
+
+func atomRefRow(a domain.EffectAtom, ed *cardEditor) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
+		if a.RefCount >= 2 {
+			tag(fmt.Sprintf("共享 · 被 %d 处引用", a.RefCount), s.Hex("#E5B567"))
+		}
+		if ed != nil && a.RefPath != "" {
+			refJumpButton(refJumpText(a.RefKind), a.RefPath, ed)
+		}
+	})
+}
+
+func refJumpText(kind string) string {
+	switch kind {
+	case "appendage":
+		return "查看 .apd →"
+	case "passive_object":
+		return "查看 .obj →"
+	case "skill":
+		return "查看技能 →"
+	case "monster":
+		return "查看怪物 →"
+	case "apc":
+		return "查看人偶 →"
+	case "item":
+		return "查看物品 →"
+	default:
+		return "查看关联文件 →"
+	}
+}
+
+func refJumpButton(label, targetPath string, ed *cardEditor) {
+	if ed == nil || targetPath == "" {
+		return
+	}
+	target := targetPath
+	ui.ButtonBase().Label(label).Tooltip(target).OnClick(func() { ed.a.choose(target) }).Style(
+		s.Padding(1, 5), s.Radius(3), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(s.RGBA(255, 255, 255, 0.08)))).Children(func() {
+		ui.Text(label).Style(s.FontSize(11), s.TextColor(colLink), s.NoWrap(true))
+	})
+}
+
+func lineJumpButton(ed *cardEditor, span domain.LineSpan) {
+	if span.StartLine <= 0 {
+		return
+	}
+	if ed == nil {
+		lineJumpLabel(span)
+		return
+	}
+	ui.ButtonBase().Label(fmt.Sprintf("跳到第 %d 行", span.StartLine)).
+		Tooltip(fmt.Sprintf("在代码视图定位到第 %d 行", span.StartLine)).
+		OnClick(func() { ed.a.jumpToCodeSpan(ed.d, span) }).
+		Style(s.Padding(1, 5), s.Radius(3), s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(s.RGBA(255, 255, 255, 0.08)))).
+		Children(func() { lineJumpLabel(span) })
+}
+
+func effectRowBox(ed *cardEditor, span domain.LineSpan, body func()) {
+	rowStyle := []s.Attr{
+		s.Width(s.Fill), s.Padding(4, 8), s.Radius(4), s.Gap(6), s.Align(s.Center),
+		s.Background(s.RGBA(255, 255, 255, 0.03)),
+	}
+	if ed != nil && span.StartLine > 0 {
+		ui.ButtonBase().Label(fmt.Sprintf("跳到第 %d 行", span.StartLine)).
+			OnClick(func() { ed.a.jumpToCodeSpan(ed.d, span) }).
+			Style(append(rowStyle, s.Cursor(s.CursorPointer), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.07))))...).
+			Children(body)
+		return
+	}
+	ui.Row().Style(rowStyle...).Children(body)
+}
+
+func lineJumpLabel(span domain.LineSpan) {
+	if span.StartLine <= 0 {
+		return
+	}
+	ui.Text(fmt.Sprintf("L%d ↗", span.StartLine)).Style(stMono, s.FontSize(11), s.TextColor(colLink), s.NoWrap(true), s.NoShrink(true))
+}
+
+func summarizeModules(mods []string) string {
+	if len(mods) == 1 {
+		return "仅" + mods[0]
+	}
+	if len(mods) <= 2 {
+		return strings.Join(mods, "/")
+	}
+	hasPVP := false
+	for _, m := range mods {
+		if m == "决斗场" {
+			hasPVP = true
+			break
+		}
+	}
+	if !hasPVP {
+		return fmt.Sprintf("PVE 模式（%d 项，决斗场不生效）", len(mods))
+	}
+	return fmt.Sprintf("%s 等 %d 场景", mods[0], len(mods))
+}
+
+func compactTriggerLine(tr domain.TriggerEffect) string {
+	var conds []string
+	for _, c := range tr.Conditions {
+		if c.Text != "" {
+			conds = append(conds, c.Text)
+		} else {
+			conds = append(conds, c.Raw)
+		}
+	}
+	var acts []string
+	for _, br := range tr.Branches {
+		for _, a := range br.Actions {
+			if a.Text != "" {
+				acts = append(acts, a.Text)
+			} else {
+				acts = append(acts, a.Raw)
+			}
+		}
+	}
+	left := strings.Join(conds, " · ")
+	right := strings.Join(acts, "，")
+	if left == "" {
+		return right
+	}
+	if right == "" {
+		return left
+	}
+	return left + " → " + right
+}
+
+func fileFacts(it *presenter.ItemView, ed *cardEditor, compact bool) {
 	tip := it.Tooltip
 	row := func(label, value string) {
 		if value == "" {
@@ -541,7 +1030,11 @@ func fileFacts(it *presenter.ItemView) {
 			ui.Text(value).Style(s.Width(s.Fill), s.LineHeight(1.5)).Selectable()
 		})
 	}
-	ui.Column().Style(s.Width(260), s.Gap(12), s.Padding(4, 0)).Children(func() {
+	colStyle := []s.Attr{s.Width(260), s.Gap(12), s.Padding(4, 0)}
+	if compact {
+		colStyle = []s.Attr{s.Width(s.Fill), s.Gap(10), s.Padding(4, 2)}
+	}
+	ui.Column().Style(colStyle...).Children(func() {
 		if it.Code > 0 {
 			row("编号", fmt.Sprint(it.Code))
 		}
@@ -552,7 +1045,24 @@ func fileFacts(it *presenter.ItemView) {
 		}
 		row("图标状态", it.IconNote)
 		if len(it.Sections) > 0 {
-			row(fmt.Sprintf("脚本标签（%d）", len(it.Sections)), strings.Join(it.Sections, " "))
+			if compact && ed != nil {
+				st := ed.d.card
+				ui.DynamicOn(st.showAllTags.Get, func(open bool) {
+					arrow := "▸ "
+					if open {
+						arrow = "▾ "
+					}
+					ui.ButtonBase().Label("展开脚本标签").OnClick(func() { st.showAllTags.Set(!open) }).
+						Style(s.Padding(2, 0), s.Cursor(s.CursorPointer)).Children(func() {
+						ui.Text(fmt.Sprintf("%s脚本标签（%d）", arrow, len(it.Sections))).Style(stSmall)
+					})
+					if open {
+						ui.Text(strings.Join(it.Sections, " ")).Style(s.Width(s.Fill), s.FontSize(12), s.LineHeight(1.5), stMuted).Selectable()
+					}
+				})
+			} else {
+				row(fmt.Sprintf("脚本标签（%d）", len(it.Sections)), strings.Join(it.Sections, " "))
+			}
 		}
 	})
 }

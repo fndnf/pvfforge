@@ -84,8 +84,17 @@ func Decompile(data []byte, st *StringTable, sv *StringView) (string, error) {
 }
 
 func DecompileTokens(tokens []Token, st *StringTable, sv *StringView) string {
+	text, _ := DecompileTokensWithLines(tokens, st, sv)
+	return text
+}
+
+// DecompileTokensWithLines decompiles tokens and returns the 1-based start line
+// of each token in the resulting text.
+func DecompileTokensWithLines(tokens []Token, st *StringTable, sv *StringView) (string, []int) {
 	var sb strings.Builder
+	lines := make([]int, len(tokens))
 	sb.WriteString("#PVF_File\r\n")
+	line := 2
 
 	for i := 0; i < len(tokens); i++ {
 		tok := tokens[i]
@@ -96,12 +105,16 @@ func DecompileTokens(tokens []Token, st *StringTable, sv *StringView) string {
 				txt = fmt.Sprintf("[<missing:%d>]", tok.Value)
 			}
 			sb.WriteString("\r\n")
+			line++
+			lines[i] = line
 			sb.WriteString(txt)
 			sb.WriteString("\r\n")
+			line += 1 + strings.Count(txt, "\n")
 
 		case TokenStringLinkIndex:
-
+			lines[i] = line
 			if i+1 < len(tokens) && tokens[i+1].Type == TokenStringLink {
+				lines[i+1] = line
 				strID := int(tok.Int32())
 				key, _ := st.Get(int(tokens[i+1].Value))
 				resolved, _ := sv.Lookup(strID, key)
@@ -112,51 +125,61 @@ func DecompileTokens(tokens []Token, st *StringTable, sv *StringView) string {
 				sb.WriteString("`")
 				sb.WriteString(resolved)
 				sb.WriteString("`>\r\n")
+				line += 1 + strings.Count(key, "\n") + strings.Count(resolved, "\n")
 				i++
 			} else {
 				sb.WriteString(fmt.Sprintf("{9=%d}\t", tok.Int32()))
 			}
 
 		case TokenStringLink:
-
+			lines[i] = line
 			key, _ := st.Get(int(tok.Value))
 			sb.WriteString("<0::")
 			sb.WriteString(key)
 			sb.WriteString("``>\r\n")
+			line += 1 + strings.Count(key, "\n")
 
 		case TokenString:
+			lines[i] = line
 			txt, _ := st.Get(int(tok.Value))
 			sb.WriteString("`")
 			sb.WriteString(txt)
 			sb.WriteString("`\r\n")
+			line += 1 + strings.Count(txt, "\n")
 
 		case TokenCommand, TokenCommandSeparator:
+			lines[i] = line
 			txt, _ := st.Get(int(tok.Value))
 			sb.WriteString("{")
 			sb.WriteString(strconv.Itoa(int(tok.Type)))
 			sb.WriteString("=`")
 			sb.WriteString(txt)
 			sb.WriteString("`}\r\n")
+			line += 1 + strings.Count(txt, "\n")
 
 		case TokenIntEx:
+			lines[i] = line
 			sb.WriteString("{3=")
 			sb.WriteString(strconv.FormatInt(int64(tok.Int32()), 10))
 			sb.WriteString("}\t")
 
 		case TokenFloat:
+			lines[i] = line
 			sb.WriteString(FormatFloat(tok.Float32()))
 			sb.WriteByte('\t')
 
 		case TokenInt:
+			lines[i] = line
 			sb.WriteString(strconv.FormatInt(int64(tok.Int32()), 10))
 			sb.WriteByte('\t')
 
 		default:
+			lines[i] = line
 			sb.WriteString(fmt.Sprintf("{%d=%d}\t", tok.Type, tok.Int32()))
 		}
 	}
 	sb.WriteString("\r\n")
-	return sb.String()
+	return sb.String(), lines
 }
 
 type CompileError struct {

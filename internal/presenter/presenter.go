@@ -32,10 +32,13 @@ type Presenter struct {
 
 	kbMu sync.RWMutex
 
-	idxMu    sync.Mutex
-	idx      *index.Index
-	fresh    map[string]domain.ItemSummary
-	partSets map[int]*domain.PartSetDef
+	idxMu      sync.Mutex
+	idx        *index.Index
+	fresh      map[string]domain.ItemSummary
+	partSets   map[int]*domain.PartSetDef
+	skillHints map[string]domain.SkillColumnHints
+	apcNames   map[string]string
+	apdNotes   map[string]string
 }
 
 func New(svc *app.Service) *Presenter {
@@ -65,6 +68,7 @@ func (p *Presenter) resetIndex() {
 	p.idxMu.Lock()
 	defer p.idxMu.Unlock()
 	p.idx, p.fresh, p.partSets = nil, map[string]domain.ItemSummary{}, nil
+	p.skillHints, p.apcNames, p.apdNotes = nil, nil, nil
 }
 
 func (p *Presenter) Config() app.Config { return p.svc.Config() }
@@ -264,6 +268,7 @@ func (p *Presenter) buildIndex(ws *workspace.Workspace) error {
 	p.idxMu.Lock()
 	defer p.idxMu.Unlock()
 	p.idx = idx
+	p.skillHints, p.apcNames, p.apdNotes = nil, nil, nil
 
 	for k, v := range before {
 		if p.fresh[k] == v {
@@ -539,6 +544,7 @@ func (p *Presenter) detail(ws *workspace.Workspace, norm string, raw []byte) dom
 	for i := range d.SkillBonuses {
 		hydrateSkillBonus(idx, &d.SkillBonuses[i])
 	}
+	p.hydrateEffects(ws, idx, d.Effects)
 	p.resolveSetInfo(ws, idx, &d)
 	return d
 }
@@ -547,13 +553,276 @@ func hydrateSkillBonus(idx *index.Index, b *domain.SkillBonus) {
 	if idx == nil || b.Label != "" {
 		return
 	}
-	reg := "skill/" + strings.ReplaceAll(strings.Trim(strings.ToLower(b.Job), "[]"), " ", "") + "skill"
-	for _, m := range idx.LookupByCode(int32(b.SkillID), domain.CategorySkill) {
+	if name, _ := lookupSkill(idx, b.Job, b.SkillID); name != "" {
+		b.Label = name
+	}
+}
+
+func skillRegistryKey(job string) string {
+	return "skill/" + strings.ReplaceAll(strings.Trim(strings.ToLower(job), "[]"), " ", "") + "skill"
+}
+
+func lookupSkill(idx *index.Index, job string, skillID int) (name, skillPath string) {
+	if idx == nil || skillID <= 0 {
+		return "", ""
+	}
+	reg := skillRegistryKey(job)
+	for _, m := range idx.LookupByCode(int32(skillID), domain.CategorySkill) {
 		if m.Registry == reg {
-			b.Label = m.Name
-			return
+			return m.Name, m.Path
 		}
 	}
+	if r, ok := idx.Registry(reg); ok {
+		if p, ok := r.ByCode[int32(skillID)]; ok {
+			if it, ok := idx.LookupByPath(p); ok {
+				return it.Name, p
+			}
+			return "", p
+		}
+	}
+	return "", ""
+}
+
+func lookupByRegistryCode(idx *index.Index, regKey string, code int32) (name, itemPath string) {
+	if idx == nil || code <= 0 {
+		return "", ""
+	}
+	if r, ok := idx.Registry(regKey); ok {
+		if p, ok := r.ByCode[code]; ok {
+			if it, ok := idx.LookupByPath(p); ok {
+				return it.Name, p
+			}
+			return "", p
+		}
+	}
+	return "", ""
+}
+
+func lookupItemByCode(idx *index.Index, code int32, cat domain.Category) (name, itemPath string) {
+	if idx == nil || code <= 0 {
+		return "", ""
+	}
+	for _, m := range idx.LookupByCode(code, cat) {
+		return m.Name, m.Path
+	}
+	return "", ""
+}
+
+func (p *Presenter) skillColumnHints(ws *workspace.Workspace, skillPath string) domain.SkillColumnHints {
+	norm := pvf.NormalizePath(skillPath)
+	p.idxMu.Lock()
+	if p.skillHints != nil {
+		if h, ok := p.skillHints[norm]; ok {
+			p.idxMu.Unlock()
+			return h
+		}
+	}
+	p.idxMu.Unlock()
+
+	var hints domain.SkillColumnHints
+	if raw, err := ws.ReadFile(norm); err == nil {
+		hints = domain.ParseSkillColumnHints(raw, ws.StringTable(), ws.StringView())
+	}
+	p.idxMu.Lock()
+	if p.skillHints == nil {
+		p.skillHints = map[string]domain.SkillColumnHints{}
+	}
+	p.skillHints[norm] = hints
+	p.idxMu.Unlock()
+	return hints
+}
+
+func (p *Presenter) apcName(ws *workspace.Workspace, apcPath string) string {
+	norm := pvf.NormalizePath(apcPath)
+	p.idxMu.Lock()
+	if p.apcNames != nil {
+		if name, ok := p.apcNames[norm]; ok {
+			p.idxMu.Unlock()
+			return name
+		}
+	}
+	p.idxMu.Unlock()
+
+	var name string
+	if raw, err := ws.ReadFile(norm); err == nil {
+		name = domain.ExtractAPCName(raw, ws.StringTable(), ws.StringView())
+	}
+	p.idxMu.Lock()
+	if p.apcNames == nil {
+		p.apcNames = map[string]string{}
+	}
+	p.apcNames[norm] = name
+	p.idxMu.Unlock()
+	return name
+}
+
+func (p *Presenter) apdNote(ws *workspace.Workspace, apdPath string) string {
+	norm := pvf.NormalizePath(apdPath)
+	p.idxMu.Lock()
+	if p.apdNotes != nil {
+		if note, ok := p.apdNotes[norm]; ok {
+			p.idxMu.Unlock()
+			return note
+		}
+	}
+	p.idxMu.Unlock()
+
+	var note string
+	if raw, err := ws.ReadFile(norm); err == nil {
+		note = domain.ExtractAppendageNote(raw, ws.StringTable(), ws.StringView())
+	}
+	p.idxMu.Lock()
+	if p.apdNotes == nil {
+		p.apdNotes = map[string]string{}
+	}
+	p.apdNotes[norm] = note
+	p.idxMu.Unlock()
+	return note
+}
+
+func (p *Presenter) hydrateEffects(ws *workspace.Workspace, idx *index.Index, eff *domain.EffectBundle) {
+	if idx == nil || eff == nil {
+		return
+	}
+	var rg *index.RefGraph
+	sharedCount := func(targetPath string) int {
+		if targetPath == "" || !index.IsSharedAssetPath(targetPath) {
+			return 0
+		}
+		if rg == nil {
+			rg = idx.RefGraph()
+		}
+		return rg.IncomingFileCount(targetPath)
+	}
+
+	hydrateSkillMods := func(mods []domain.SkillDataMod) {
+		for i := range mods {
+			m := &mods[i]
+			if m.SkillName == "" || m.SkillPath == "" {
+				name, sp := lookupSkill(idx, m.Job, m.SkillID)
+				if m.SkillName == "" {
+					m.SkillName = name
+				}
+				if m.SkillPath == "" {
+					m.SkillPath = sp
+				}
+			}
+			if m.SkillPath != "" && m.ColHint == "" {
+				zone := strings.ToLower(strings.Trim(m.Zone, "[]"))
+				if zone == "static" || zone == "level" {
+					hints := p.skillColumnHints(ws, m.SkillPath)
+					var hint string
+					if zone == "static" {
+						hint = hints.Static[m.ColIndex]
+					} else {
+						hint = hints.Level[m.ColIndex]
+					}
+					if hint != "" {
+						m.ColHint = hint
+						m.Text = domain.FormatSkillDataModText(*m)
+					}
+				}
+			}
+		}
+	}
+
+	hydrateAtom := func(a *domain.EffectAtom) {
+		if a.RefID <= 0 || a.RefPath != "" {
+			return
+		}
+		switch a.RefKind {
+		case "skill":
+			name, sp := lookupSkill(idx, a.RefJob, int(a.RefID))
+			a.RefPath = sp
+			if name != "" {
+				a.RefName = name
+				a.Text = strings.Replace(a.Text, fmt.Sprintf("[技能 #%d]", a.RefID), "["+name+"]", 1)
+			}
+		case "appendage":
+			name, ap := lookupByRegistryCode(idx, "appendage", a.RefID)
+			a.RefPath = ap
+			if ap != "" {
+				if name == "" {
+					name = strings.TrimSuffix(path.Base(ap), path.Ext(ap))
+				}
+				a.RefName = name
+				a.RefNote = p.apdNote(ws, ap)
+				a.RefCount = sharedCount(ap)
+				label := fmt.Sprintf("挂载附加效果 [%s] (#%d)", name, a.RefID)
+				if a.RefNote != "" {
+					label += " · " + a.RefNote
+				}
+				if strings.HasPrefix(a.Text, "自身携带") {
+					a.Text = fmt.Sprintf("自身携带附加效果 [%s] (#%d)", name, a.RefID)
+				} else {
+					a.Text = label
+				}
+			}
+		case "passive_object":
+			name, op := lookupByRegistryCode(idx, "passiveobject", a.RefID)
+			if op == "" {
+				name, op = lookupItemByCode(idx, a.RefID, domain.CategoryPassiveObject)
+			}
+			a.RefPath = op
+			if op != "" {
+				if name == "" {
+					name = strings.TrimSuffix(path.Base(op), path.Ext(op))
+				}
+				a.RefName = name
+				a.RefCount = sharedCount(op)
+				a.Text = fmt.Sprintf("释放特效对象 [%s] (#%d)", name, a.RefID)
+			}
+		case "monster":
+			name, mp := lookupItemByCode(idx, a.RefID, domain.CategoryMonster)
+			if mp == "" {
+				name, mp = lookupByRegistryCode(idx, "monster", a.RefID)
+			}
+			a.RefPath = mp
+			if name != "" {
+				a.RefName = name
+				a.Text = strings.Replace(a.Text, fmt.Sprintf("#%d", a.RefID), fmt.Sprintf("[%s] (#%d)", name, a.RefID), 1)
+			}
+		case "apc":
+			_, ap := lookupByRegistryCode(idx, "aicharacter", a.RefID)
+			a.RefPath = ap
+			if ap != "" {
+				name := p.apcName(ws, ap)
+				if name == "" {
+					name = strings.TrimSuffix(path.Base(ap), path.Ext(ap))
+				}
+				a.RefName = name
+				a.Text = fmt.Sprintf("召唤人偶 [%s] (#%d)", name, a.RefID)
+			}
+		case "item":
+			name, ip := lookupItemByCode(idx, a.RefID, "")
+			a.RefPath = ip
+			if name != "" {
+				a.RefName = name
+				if a.RefID == 3037 {
+					a.Text = strings.Replace(a.Text, "无色小晶块", "["+name+"]", 1)
+				} else {
+					a.Text = strings.Replace(a.Text, fmt.Sprintf("物品 #%d", a.RefID), "["+name+"]", 1)
+				}
+			}
+		}
+	}
+
+	hydrateTriggers := func(trs []domain.TriggerEffect) {
+		for i := range trs {
+			for j := range trs[i].Conditions {
+				hydrateAtom(&trs[i].Conditions[j])
+			}
+			for b := range trs[i].Branches {
+				for a := range trs[i].Branches[b].Actions {
+					hydrateAtom(&trs[i].Branches[b].Actions[a])
+				}
+			}
+		}
+	}
+	hydrateSkillMods(eff.SkillDataMods)
+	hydrateSkillMods(eff.PvpSkillMods)
+	hydrateTriggers(eff.Triggers)
+	hydrateTriggers(eff.PvpTriggers)
 }
 
 func (p *Presenter) getPartSetTable(ws *workspace.Workspace) map[int]*domain.PartSetDef {
@@ -579,7 +848,7 @@ func (p *Presenter) resolveSetInfo(ws *workspace.Workspace, idx *index.Index, d 
 	st, sv := ws.StringTable(), ws.StringView()
 
 	if d.SetInfo != nil {
-		hydrateSetInfo(idx, d.SetInfo, d.Summary.Code, d.Summary.EquipType)
+		p.hydrateSetInfo(ws, idx, d.SetInfo, d.Summary.Code, d.Summary.EquipType)
 		return
 	}
 
@@ -604,7 +873,7 @@ func (p *Presenter) resolveSetInfo(ws *workspace.Workspace, idx *index.Index, d 
 					if d.SetName == "" {
 						d.SetName = setName
 					}
-					hydrateSetInfo(idx, d.SetInfo, d.Summary.Code, d.Summary.EquipType)
+					p.hydrateSetInfo(ws, idx, d.SetInfo, d.Summary.Code, d.Summary.EquipType)
 					return
 				}
 			}
@@ -638,13 +907,13 @@ func (p *Presenter) resolveSetInfo(ws *workspace.Workspace, idx *index.Index, d 
 			if d.SetName == "" {
 				d.SetName = info.Name
 			}
-			hydrateSetInfo(idx, info, d.Summary.Code, d.Summary.EquipType)
+			p.hydrateSetInfo(ws, idx, info, d.Summary.Code, d.Summary.EquipType)
 			d.SetInfo = info
 		}
 	}
 }
 
-func hydrateSetInfo(idx *index.Index, info *domain.SetInfo, curCode int32, curEquipType string) {
+func (p *Presenter) hydrateSetInfo(ws *workspace.Workspace, idx *index.Index, info *domain.SetInfo, curCode int32, curEquipType string) {
 	if info == nil {
 		return
 	}
@@ -677,6 +946,7 @@ func hydrateSetInfo(idx *index.Index, info *domain.SetInfo, curCode int32, curEq
 			for si := range info.Bonuses[bi].SkillBonuses {
 				hydrateSkillBonus(idx, &info.Bonuses[bi].SkillBonuses[si])
 			}
+			p.hydrateEffects(ws, idx, info.Bonuses[bi].Effects)
 		}
 	}
 }
@@ -726,7 +996,7 @@ func (p *Presenter) RemoveTooltipField(virtualPath string, field EditableField) 
 		return p.LoadItem(virtualPath)
 	}
 	return p.patchField(virtualPath, field, "预览直改：删除"+field.Label, func(f EditableField) (workspace.FieldPatch, error) {
-		return workspace.FieldPatch{Section: f.Section, Occurrence: f.Occurrence, Delete: true}, nil
+		return workspace.FieldPatch{Section: f.Section, Occurrence: f.Occurrence, Delete: true, TopLevelOnly: true}, nil
 	})
 }
 
@@ -814,6 +1084,22 @@ func resolveField(f EditableField, raw []byte, st *pvf.StringTable, sv *pvf.Stri
 		case strings.Contains(cur, "\n"):
 			f.Newline = "\n"
 		}
+	case KindFloat:
+		floats := make([]float32, 0, len(sec.Values))
+		for _, tok := range sec.Values {
+			switch tok.Type {
+			case pvf.TokenFloat:
+				floats = append(floats, tok.Float32())
+			case pvf.TokenInt, pvf.TokenIntEx:
+				floats = append(floats, float32(tok.Int32()))
+			default:
+				return f, fmt.Errorf("%s 含有非数值的值：%w", f.Section, ErrNotEditable)
+			}
+		}
+		f.ExtraFloats = nil
+		if len(floats) > 1 {
+			f.ExtraFloats = floats[1:]
+		}
 	default:
 		ints := pvf.SectionInts(sec)
 		if len(ints) != len(sec.Values) {
@@ -841,6 +1127,11 @@ func (p *Presenter) reload(ws *workspace.Workspace, norm string) (*ItemView, err
 }
 
 func (p *Presenter) noteFresh(ws *workspace.Workspace, norm string) {
+	p.idxMu.Lock()
+	delete(p.skillHints, norm)
+	delete(p.apcNames, norm)
+	delete(p.apdNotes, norm)
+	p.idxMu.Unlock()
 	raw, err := ws.ReadFile(norm)
 	if err != nil {
 		return
