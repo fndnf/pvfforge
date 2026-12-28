@@ -1,0 +1,62 @@
+---
+kb_id: "doc_2_0069"
+domain: "doc"
+domain_name: "技术文档"
+topic: "12-NUT脚本与API声明"
+category: "Nut引擎函数声明"
+title: "Nut API 声明：fe.class.Filter"
+author: ""
+pub_time: ""
+views: 0
+replies: 0
+---
+
+```squirrel
+/**
+ * Attract-Mode Frontend
+ *
+ * @package fe.Filter
+ * @global
+ */
+
+/**
+ * Display Filter settings, available in `fe.filters[]`.
+ *
+ * @note This class cannot be instantiated.
+ * @ignore
+ * @class
+ * @type {feFilter}
+ * @alias fe.Filter
+ * @version AM_1.5.0 https://github.com/mickelson/attract/blob/v1.5.0/Layouts.md?plain=1#L986
+ */
+class feFilter {
+    /**
+     * @ignore
+     *
+     * @property {string} name
+     * The name of the Filter.
+     * @version AM_1.5.0 https://github.com/mickelson/attract/blob/v1.5.0/Layouts.md?plain=1#L994
+     *
+     * @property {integer} index
+     * The index of the Filter's current Game.
+     * @version AM_1.5.0 https://github.com/mickelson/attract/blob/v1.5.0/Layouts.md?plain=1#L995
+     *
+     * @property {integer} size
+     * The length of the Filter's list.
+     * @version AM_1.5.0 https://github.com/mickelson/attract/blob/v1.5.0/Layouts.md?plain=1#L996
+     *
+     * @property {Info} sort_by
+     * The sort attribute used by the Filter.
+     * @version AM_1.5.0 https://github.com/mickelson/attract/blob/v1.5.0/Layouts.md?plain=1#L997
+     *
+     * @property {boolean} reverse_order
+     * Whether the Filter's list is reversed.
+     * @version AM_1.5.0 https://github.com/mickelson/attract/blob/v1.5.0/Layouts.md?plain=1#L1021
+     *
+     * @property {integer} list_limit
+     * The length limit on the Filter's list.
+     * @version AM_1.5.0 https://github.com/mickelson/attract/blob/v1.5.0/Layouts.md?plain=1#L1023
+     */
+    function _get() {}
+}
+```

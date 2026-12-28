@@ -1,0 +1,26 @@
+# Binaries
+/bin/
+/dist/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Go test / coverage
+*.test
+*.out
+coverage.html
+
+# Local workspace / staging / cache
+.pvfforge/
+*.pvf
+*.bak
+
+# Generated embedded KB archives (compiled from kb/ via `make kb`)
+/internal/kb/embedded/*.gz
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

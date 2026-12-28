@@ -1,0 +1,5 @@
+# Exclude human-only documentation and raw KB corpus from default agent context.
+docs/
+kb/docs/
+kb/qa/
+kb/nut_api_index.json

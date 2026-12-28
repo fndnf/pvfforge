@@ -1,0 +1,537 @@
+package presenter
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"pvfforge/internal/app"
+	"pvfforge/internal/domain"
+	"pvfforge/internal/index"
+	"pvfforge/internal/kb"
+	"pvfforge/internal/presenter/presentertest"
+	"pvfforge/internal/pvf"
+	"pvfforge/internal/workspace"
+)
+
+const sword = presentertest.Sword
+
+func open(t *testing.T, all bool) *Presenter {
+	t.Helper()
+	cfg, cfgPath := presentertest.Config(t, all)
+	p := New(app.New(cfg, cfgPath))
+	t.Cleanup(func() { _ = p.Close() })
+	must(t, p.OpenPVF(cfg.PVFPath))
+	if all {
+		must(t, p.OpenClientDir(cfg.ClientDir))
+		must(t, p.OpenKB(cfg.KBDir))
+	}
+	return p
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func load(t *testing.T, p *Presenter, path string) *ItemView {
+	t.Helper()
+	v, err := p.LoadItem(path)
+	must(t, err)
+	return v
+}
+
+func field(t *testing.T, v *ItemView, key string) EditableField {
+	t.Helper()
+	f, ok := v.Tooltip.Field(key)
+	if !ok {
+		t.Fatalf("no field %s in %s", key, v.Path)
+	}
+	return f
+}
+
+func TestTooltipView(t *testing.T) {
+	p := open(t, true)
+	must(t, p.RefreshIndex())
+	v := load(t, p, sword)
+	tip := v.Tooltip
+	if tip.Code != 20001 || tip.Name != "无影剑-艾雷诺" || tip.RarityName != "史诗" || tip.RarityColor != "#FFB400" ||
+		tip.EquipTypeLabel != "武器" || tip.AttachTypeLabel != "封装后可交易" || tip.MinLevel != 50 || tip.Grade != 55 ||
+		!reflect.DeepEqual(tip.UsableJobs, []string{"鬼剑士"}) || tip.Price != 128000 || tip.Durability != 35 {
+		t.Errorf("header: %+v", tip)
+	}
+	if v.Icon == nil || v.Icon.Rect.Dx() != 28 || v.IconNote != "" {
+		t.Errorf("icon: %v %q", v.Icon, v.IconNote)
+	}
+	if got := tip.SkillBonuses; len(got) != 1 || got[0].Text() != "鬼剑士 [里·鬼剑术] 技能等级 +2" {
+		t.Errorf("skill bonuses: %+v", got)
+	}
+	if v.Staged || v.Text != v.Base || !strings.Contains(v.Text, "`无影剑-艾雷诺`") {
+		t.Errorf("text view: staged=%v\n%s", v.Staged, v.Text)
+	}
+
+	var base, extra []string
+	for _, f := range tip.Fields(GroupBase) {
+		base = append(base, f.Label+f.DisplayValue)
+	}
+	for _, f := range tip.Fields(GroupExtra) {
+		extra = append(extra, f.Label+f.DisplayValue)
+	}
+	if want := []string{"物理攻击力+500 ~ +520", "魔法攻击力+390 ~ +410", "力量+45"}; !slices.Equal(base, want) {
+		t.Errorf("base stats = %q", base)
+	}
+	if want := []string{"攻击速度+3.0%", "物理暴击率+3%", "光属性强化+12"}; !slices.Equal(extra, want) {
+		t.Errorf("extra stats = %q", extra)
+	}
+	atk := field(t, v, "[equipment physical attack]")
+	if atk.Kind != KindIntPair || atk.Value != "520" || atk.Value2 != "500" || !atk.Present {
+		t.Errorf("pair field: %+v", atk)
+	}
+
+	gift := load(t, p, presentertest.Gift).Tooltip
+	if len(gift.PackageItems) != 2 || gift.PackageItems[0].Name != "无影剑-艾雷诺" || gift.EquipTypeLabel != "礼盒" {
+		t.Errorf("gift: %+v", gift)
+	}
+
+	shop := load(t, p, presentertest.Shop)
+	if len(shop.Tooltip.EditableFields) != 0 {
+		t.Errorf("shop fields: %+v", shop.Tooltip.EditableFields)
+	}
+	if nut := load(t, p, presentertest.Nut); nut.Tooltip != nil || !strings.Contains(nut.Text, "发放道具") {
+		t.Errorf("nut: %+v", nut)
+	}
+	if bin := load(t, p, presentertest.Image); bin.TextErr == "" || bin.Tooltip != nil {
+		t.Errorf("binary asset: %+v", bin)
+	}
+	if _, err := p.LoadItem("no/such.equ"); err == nil || !strings.Contains(err.Error(), "文件不存在") {
+		t.Errorf("missing file: %v", err)
+	}
+}
+
+func TestRepeatedStatFields(t *testing.T) {
+	stat := func(n int) domain.StatField {
+		return domain.StatField{Section: "[physical attack]", Label: "力量", Value: "+1", RawNums: []int{n, 9}}
+	}
+	v := BuildTooltipView(domain.ItemDetail{BaseStats: []domain.StatField{stat(1), stat(2)}})
+	fs := v.Fields(GroupBase)
+	if len(fs) != 2 || fs[0].Key == fs[1].Key || fs[1].Occurrence != 2 {
+		t.Fatalf("fields: %+v", fs)
+	}
+	patch, err := BuildFieldPatch(fs[1], "7", "")
+	must(t, err)
+	if want := (workspace.FieldPatch{Section: "[physical attack]", Ints: []int32{7, 9}, Occurrence: 2}); !reflect.DeepEqual(patch, want) {
+		t.Errorf("patch = %+v, want %+v", patch, want)
+	}
+}
+
+func TestBuildFieldPatch(t *testing.T) {
+	stats := map[string]EditableField{}
+	for _, f := range AddableEquipmentStats() {
+		if f.Present || f.Label == "" || f.Section == "" {
+			t.Errorf("catalog entry %+v", f)
+		}
+		stats[f.Section] = f
+	}
+	str := EditableField{Section: "[name]", Label: "名称", Kind: KindString}
+	multi := EditableField{Section: "[basic explain]", Label: "说明", Kind: KindMultiline}
+	rarity := EditableField{Section: "[rarity]", Label: "品级", Kind: KindRarity}
+	pair := stats["[separate attack]"]
+	full := pair
+	full.Value, full.Value2 = "1", "1"
+
+	escaped := multi
+	escaped.Newline = `\n`
+	for _, c := range []struct {
+		f    EditableField
+		a, b string
+		want workspace.FieldPatch
+		err  string
+	}{
+		{f: str, a: " 新名字 ", want: workspace.FieldPatch{Strings: []string{"新名字"}}},
+		{f: str, a: " ", err: "不能为空"},
+		{f: str, a: "a`b", err: "反引号"},
+		{f: str, a: "a\nb", err: "换行"},
+		{f: multi, a: "一\n二", want: workspace.FieldPatch{Strings: []string{"一\r\n二"}}},
+		{f: escaped, a: "一\n二", want: workspace.FieldPatch{Strings: []string{`一\n二`}}},
+		{f: multi, a: "", want: workspace.FieldPatch{Strings: []string{""}}},
+		{f: rarity, a: "3", want: workspace.FieldPatch{Ints: []int32{3}}},
+		{f: rarity, a: "-1", err: "负数"},
+		{f: pair, a: "700", b: "650", want: workspace.FieldPatch{Ints: []int32{700, 650}}},
+		{f: pair, a: "700", want: workspace.FieldPatch{Ints: []int32{700}}},
+		{f: full, a: "700", err: "两个数值"},
+		{f: stats["[attack speed]"], a: "35", want: workspace.FieldPatch{Ints: []int32{35}}},
+		{f: stats["[attack speed]"], a: "+3.5%", want: workspace.FieldPatch{Ints: []int32{35}}},
+		{f: stats["[attack speed]"], a: "3.55%", err: "整数"},
+		{f: stats["[physical critical hit]"], a: "3%", want: workspace.FieldPatch{Ints: []int32{3}}},
+		{f: stats["[HP MAX]"], a: "1,200", want: workspace.FieldPatch{Ints: []int32{1200}}},
+		{f: stats["[HP MAX]"], a: "-50", want: workspace.FieldPatch{Ints: []int32{-50}}},
+		{f: stats["[HP MAX]"], a: "", err: "请填写"},
+		{f: stats["[HP MAX]"], a: "99999999999", err: "无效"},
+		{f: stats["[HP MAX]"], a: "1.5", err: "无效"},
+		{f: EditableField{Section: "[x]", Kind: "?"}, a: "1", err: "不支持"},
+	} {
+		got, err := BuildFieldPatch(c.f, c.a, c.b)
+		if c.err != "" {
+			if err == nil || !strings.Contains(err.Error(), c.err) {
+				t.Errorf("%s %q: error = %v, want %q", c.f.Section, c.a, err, c.err)
+			}
+			continue
+		}
+		c.want.Section = c.f.Section
+		if err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s %q/%q = %+v, %v; want %+v", c.f.Section, c.a, c.b, got, err, c.want)
+		}
+	}
+}
+
+func TestEditRoundTrip(t *testing.T) {
+	p := open(t, true)
+	must(t, p.RefreshIndex())
+	v := load(t, p, sword)
+
+	edit := func(key, a, b string) {
+		t.Helper()
+		var err error
+		if v, err = p.ApplyTooltipFieldEdit(sword, field(t, v, key), a, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit("[equipment physical attack]", "999", "900")
+	if got := field(t, v, "[equipment physical attack]").DisplayValue; got != "+900 ~ +999" {
+		t.Errorf("tooltip shows %q", got)
+	}
+	if !v.Staged || v.Status != "modified" || !strings.Contains(v.Text, "999\t900") || !strings.Contains(v.Base, "520\t500") {
+		t.Errorf("staged=%v status=%q\n%s", v.Staged, v.Status, v.Text)
+	}
+	edit("[name]", "无影剑·改", "")
+	edit("[rarity]", "6", "")
+	edit("[minimum level]", "60", "")
+	edit("[basic explain]", "第一行\n第二行", "")
+	edit("[attack speed]", "5.0%", "")
+	tip := v.Tooltip
+	if tip.Name != "无影剑·改" || tip.RarityName != "传说" || tip.MinLevel != 60 || tip.BasicExplain != "第一行\r\n第二行" ||
+		field(t, v, "[attack speed]").DisplayValue != "+5.0%" {
+		t.Errorf("tooltip after edits: %+v", tip)
+	}
+
+	for _, want := range []string{"[skill levelup]", "410\t390", "`Item/Weapon/sword.img`", "[/usable job]"} {
+		if !strings.Contains(v.Text, want) {
+			t.Errorf("text lost %q", want)
+		}
+	}
+
+	res, err := p.SearchItems(index.SearchQuery{Query: "20001", Category: domain.CategoryEquipment})
+	must(t, err)
+	if len(res.Items) != 1 || res.Items[0].Name != "无影剑·改" || res.Items[0].Code != 20001 {
+		t.Errorf("search before reindexing: %+v", res)
+	}
+	must(t, p.RefreshIndex())
+	if res, _ = p.SearchItems(index.SearchQuery{Query: "无影剑·改"}); res.Total != 1 {
+		t.Errorf("search after reindexing: %+v", res)
+	}
+
+	i := slices.IndexFunc(MissingStats(*v.Tooltip), func(f EditableField) bool { return f.Section == "[separate attack]" })
+	if i < 0 {
+		t.Fatal("independent attack should be addable")
+	}
+	add := MissingStats(*v.Tooltip)[i]
+	v, err = p.ApplyTooltipFieldEdit(sword, add, "80", "70")
+	must(t, err)
+	if f := field(t, v, "[separate attack]"); f.DisplayValue != "+70 ~ +80" {
+		t.Errorf("added field: %+v", f)
+	}
+	if _, err := p.ApplyTooltipFieldEdit(sword, add, "1", "1"); err == nil {
+		t.Error("adding an attribute twice should fail")
+	}
+	v, err = p.RemoveTooltipField(sword, field(t, v, "[separate attack]"))
+	must(t, err)
+	if strings.Contains(v.Text, "[separate attack]") {
+		t.Error("attribute was not removed")
+	}
+	if _, err := p.RemoveTooltipField(sword, field(t, v, "[name]")); err == nil {
+		t.Error("the name must not be removable")
+	}
+
+	v, err = p.SaveScriptText(sword, strings.Replace(v.Text, "`无影剑·改`", "`代码改名`", 1))
+	must(t, err)
+	if v.Tooltip.Name != "代码改名" || field(t, v, "[name]").Value != "代码改名" {
+		t.Errorf("tooltip after code edit: %q", v.Tooltip.Name)
+	}
+	_, err = p.SaveScriptText(sword, "#PVF_File\r\n[name]\r\nnot quoted\r\n")
+	if errs := CompileErrors(err); len(errs) == 0 || errs[0].Line == 0 {
+		t.Errorf("syntax error = %v, positions %v", err, errs)
+	}
+	if load(t, p, sword).Tooltip.Name != "代码改名" {
+		t.Error("a failed save changed the staged file")
+	}
+
+	v, err = p.SaveScriptText(sword, v.Base)
+	must(t, err)
+	if v.Staged || !p.Status().Clean {
+		t.Errorf("still staged: %+v", p.Status())
+	}
+}
+
+func TestEditRefusals(t *testing.T) {
+	cfg, cfgPath := presentertest.Config(t, false)
+	dir := filepath.Dir(cfg.PVFPath)
+	path := presentertest.WritePVF(t, dir, "odd.pvf", func(s map[string]string) {
+		s[presentertest.Coat] = "#PVF_File\r\n[name]\r\n`甲`\r\n`乙`\r\n[rarity]\r\n1\r\n[HP MAX]\r\n10\t1.5\r\n[price]\r\n1\r\n[price]\r\n2\r\n" +
+			"[flavor text]\r\n`a\\nb`\r\n"
+	})
+	p := New(app.New(app.Config{PVFPath: cfg.PVFPath, SessionDir: cfg.SessionDir}, cfgPath))
+	t.Cleanup(func() { _ = p.Close() })
+	must(t, p.OpenPVF(path))
+	if got := p.Config().SessionDir; got == cfg.SessionDir {
+		t.Errorf("session directory %q of another PVF was reused", got)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(p.Config().SessionDir) })
+	v := load(t, p, presentertest.Coat)
+	for _, key := range []string{"[name]", "[HP MAX]"} {
+		if _, err := p.ApplyTooltipFieldEdit(v.Path, field(t, v, key), "5", ""); !errors.Is(err, ErrNotEditable) {
+			t.Errorf("%s: %v, want ErrNotEditable", key, err)
+		}
+	}
+	if !p.Status().Clean {
+		t.Error("refused edits were staged")
+	}
+
+	v, err := p.ApplyTooltipFieldEdit(v.Path, field(t, v, "[price]"), "3", "")
+	must(t, err)
+	if v.Tooltip.Price != 3 || !strings.Contains(v.Text, "[price]\r\n1\t") {
+		t.Errorf("price = %d\n%s", v.Tooltip.Price, v.Text)
+	}
+
+	v, err = p.ApplyTooltipFieldEdit(v.Path, field(t, v, "[flavor text]"), "a\nb\nc", "")
+	must(t, err)
+	if !strings.Contains(v.Text, "`a\\nb\\nc`") {
+		t.Errorf("text:\n%s", v.Text)
+	}
+	stale := field(t, v, "[price]")
+	_, err = p.RemoveTooltipField(v.Path, stale)
+	must(t, err)
+	if _, err := p.ApplyTooltipFieldEdit(presentertest.Nut, stale, "1", ""); !errors.Is(err, ErrNotEditable) {
+		t.Errorf("editing a .nut file: %v", err)
+	}
+}
+
+func TestReviewAndRepack(t *testing.T) {
+	p := open(t, true)
+	src := p.Config().PVFPath
+	orig, err := os.ReadFile(src)
+	must(t, err)
+	v := load(t, p, sword)
+	_, err = p.ApplyTooltipFieldEdit(sword, field(t, v, "[physical attack]"), "77", "")
+	must(t, err)
+	_, err = p.SaveScriptText("etc/new.etc", "#PVF_File\r\n[x]\r\n1\r\n")
+	must(t, err)
+
+	if st := p.Status(); st.Added != 1 || st.Modified != 1 {
+		t.Errorf("status: %+v", st)
+	}
+	if diffs, err := p.ListDiffs(); err != nil || len(diffs) != 2 {
+		t.Errorf("diffs: %+v, %v", diffs, err)
+	}
+	c, err := p.FileBeforeAfter(sword)
+	must(t, err)
+	before, _ := c.BeforeTip.Field("[physical attack]")
+	after, _ := c.AfterTip.Field("[physical attack]")
+	if !c.HasTooltips || before.Value != "45" || after.Value != "77" || c.Before == c.After || c.AfterIcon == nil {
+		t.Errorf("comparison: before %+v after %+v", before, after)
+	}
+	added, err := p.FileBeforeAfter("etc/new.etc")
+	must(t, err)
+	if added.Status != "added" || added.Before != "" || added.HasTooltips {
+		t.Errorf("added file: %+v", added)
+	}
+	if r, err := p.Validate(); err != nil || !r.OK || r.Checked != 2 {
+		t.Errorf("validation: %+v, %v", r, err)
+	}
+
+	if _, err := p.Repack(src, false); err == nil || !strings.Contains(err.Error(), "不能覆盖") {
+		t.Errorf("repacking over the source: %v", err)
+	}
+	dest := strings.TrimSuffix(p.SuggestedOutput(time.Now()), ".pvf")
+	res, err := p.Repack(dest, false)
+	must(t, err)
+	if res.Applied != 2 || res.OutputPath != dest+".pvf" {
+		t.Errorf("result: %+v", res)
+	}
+	if now, _ := os.ReadFile(src); !slices.Equal(now, orig) {
+		t.Error("the source PVF changed")
+	}
+	out, err := pvf.Open(res.OutputPath, pvf.OpenOptions{Encoding: pvf.EncodingUTF8})
+	must(t, err)
+	defer out.Close()
+	if !out.Has("etc/new.etc") {
+		t.Error("the exported PVF lacks the new file")
+	}
+
+	must(t, p.RollbackFile(sword))
+	if st := p.Status(); len(st.Files) != 1 {
+		t.Errorf("after rolling back one file: %+v", st.Files)
+	}
+	must(t, p.RollbackAll())
+	if !p.Status().Clean || field(t, load(t, p, sword), "[physical attack]").Value != "45" {
+		t.Error("rollback did not restore the file")
+	}
+}
+
+func TestReferencesAndReferencePVF(t *testing.T) {
+	p := open(t, false)
+	for _, target := range []string{"20001", sword} {
+		hits, err := p.FindReferences(target, 100)
+		must(t, err)
+		var paths []string
+		for _, h := range hits {
+			paths = append(paths, h.SourcePath)
+		}
+		for _, want := range []string{presentertest.Shop, presentertest.Gift} {
+			if !slices.Contains(paths, want) {
+				t.Errorf("references of %s = %v, want %s", target, paths, want)
+			}
+		}
+	}
+	if _, err := p.FindReferences(" ", 1); err == nil {
+		t.Error("empty target should fail")
+	}
+
+	if _, ok := p.RefText(sword); ok || p.HasRef() {
+		t.Error("no reference is mounted yet")
+	}
+	v := load(t, p, sword)
+	_, err := p.ApplyTooltipFieldEdit(sword, field(t, v, "[physical attack]"), "77", "")
+	must(t, err)
+	if err := p.MountRefPVF(filepath.Join(t.TempDir(), "none.pvf")); err == nil || !p.HasPVF() {
+		t.Errorf("mounting a missing file: %v; open: %v", err, p.HasPVF())
+	}
+	ref := presentertest.WritePVF(t, t.TempDir(), "ref.pvf", func(s map[string]string) {
+		s[sword] = strings.Replace(s[sword], "128000", "999", 1)
+	})
+	must(t, p.MountRefPVF(ref))
+	if text, ok := p.RefText(sword); !ok || !strings.Contains(text, "999") {
+		t.Errorf("reference text: %v\n%s", ok, text)
+	}
+	if st := p.Status(); len(st.Files) != 1 {
+		t.Errorf("mounting a reference lost staged edits: %+v", st)
+	}
+	var re *RefError
+	cfg := p.Config()
+	if err := p.OpenPVFWith(cfg.PVFPath, ref+"x", cfg.SessionDir, cfg.Encoding); !errors.As(err, &re) || !p.HasPVF() || p.HasRef() {
+		t.Errorf("opening with a broken reference: %v", err)
+	}
+}
+
+func TestKnowledgeBase(t *testing.T) {
+	p := open(t, true)
+	hits, err := p.SearchKB(kb.SearchQuery{Query: "暴击率"})
+	if err != nil || len(hits) == 0 || hits[0].KBID != "doc_1" {
+		t.Fatalf("search: %+v, %v", hits, err)
+	}
+	if rec, err := p.ShowKB("doc_1"); err != nil || !strings.Contains(rec.Body, "公式") {
+		t.Errorf("show: %+v, %v", rec, err)
+	}
+	if hits, err := p.LookupFieldHelp("[minimum level]", 5); err != nil || len(hits) == 0 {
+		t.Errorf("field help: %+v, %v", hits, err)
+	}
+	if fns, err := p.SearchNutAPI("passive", 5); err != nil || len(fns) != 1 {
+		t.Errorf("nut api: %+v, %v", fns, err)
+	}
+	if _, err := open(t, false).SearchKB(kb.SearchQuery{Query: "x"}); !errors.Is(err, app.ErrNoKB) {
+		t.Errorf("without a KB: %v", err)
+	}
+}
+
+func TestWithoutPVF(t *testing.T) {
+	p := New(app.New(app.Config{}, filepath.Join(t.TempDir(), "c.json")))
+	if p.HasPVF() || !p.Status().Clean || p.Info().FileCount != 0 || len(p.Categories()) != len(domain.AllBusinessCategories) {
+		t.Error("unexpected state")
+	}
+	_, err1 := p.LoadItem("a")
+	_, _, err2 := p.FilteredTree("")
+	_, err3 := p.SearchItems(index.SearchQuery{})
+	_, err4 := p.Validate()
+	for i, err := range []error{err1, err2, err3, err4, p.RollbackAll(), p.RefreshIndex()} {
+		if !errors.Is(err, app.ErrNoWorkspace) {
+			t.Errorf("%d: %v", i, err)
+		}
+	}
+	must(t, p.Close())
+}
+
+func TestDirTree(t *testing.T) {
+	paths := []string{"b/x.equ", "a-b/1.stk", "a/z.lst", "a/b/c.equ", "a/b/d.equ", "root.lst", "a/b/c.equ"}
+	var dump func(ns []*TreeNode, indent string) string
+	dump = func(ns []*TreeNode, indent string) string {
+		var sb strings.Builder
+		for _, n := range ns {
+			sb.WriteString(indent + n.Name)
+			if n.IsDir {
+				sb.WriteString("/")
+			}
+			sb.WriteString(" " + string(rune('0'+n.Count)) + "\n" + dump(n.Children, indent+" "))
+		}
+		return sb.String()
+	}
+	want := "a/ 3\n b/ 2\n  c.equ 1\n  d.equ 1\n z.lst 1\na-b/ 1\n 1.stk 1\nb/ 1\n x.equ 1\nroot.lst 1\n"
+	if got := dump(BuildDirTree(paths), ""); got != want {
+		t.Errorf("tree:\n%s\nwant:\n%s", got, want)
+	}
+	if got := FilterPaths(paths, `A\B equ`); !slices.Equal(got, []string{"a/b/c.equ", "a/b/d.equ", "a/b/c.equ"}) {
+		t.Errorf("filtered: %v", got)
+	}
+	if BuildDirTree(nil) != nil {
+		t.Error("empty tree")
+	}
+
+	p := open(t, false)
+	tree, n, err := p.FilteredTree("weapon")
+	if err != nil || n != 1 || len(tree) != 1 || tree[0].Name != "equipment" {
+		t.Errorf("filtered tree: %+v %d %v", tree, n, err)
+	}
+}
+
+func TestConcurrentUse(t *testing.T) {
+	p := open(t, true)
+	cfg := p.Config()
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 10 {
+				v, err := p.LoadItem(sword)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if f, ok := v.Tooltip.Field("[grade]"); ok {
+					if _, err := p.ApplyTooltipFieldEdit(sword, f, "60", ""); err != nil {
+						t.Error(err)
+					}
+				}
+				if _, err := p.SearchItems(index.SearchQuery{Query: "剑"}); err != nil {
+					t.Error(err)
+				}
+				_, _ = p.SearchKB(kb.SearchQuery{Query: "暴击率"})
+			}
+		})
+	}
+	wg.Go(func() {
+		for range 3 {
+			if err := p.OpenPVF(cfg.PVFPath); err != nil {
+				t.Error(err)
+			}
+			if err := p.OpenKB(cfg.KBDir); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	wg.Wait()
+}

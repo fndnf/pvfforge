@@ -1,0 +1,574 @@
+package gui
+
+import (
+	"errors"
+	"image/png"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+
+	"pvfforge/internal/app"
+	"pvfforge/internal/domain"
+	"pvfforge/internal/presenter"
+	fx "pvfforge/internal/presenter/presentertest"
+	"pvfforge/internal/pvf"
+)
+
+type fakeDialogs struct{ open, dir, save string }
+
+func (f *fakeDialogs) OpenFile(string, string, ...string) (string, error) { return f.open, nil }
+func (f *fakeDialogs) OpenDir(string) (string, error)                     { return f.dir, nil }
+func (f *fakeDialogs) SaveFile(_, suggested, _ string, _ ...string) (string, error) {
+	if f.save == "?" {
+		return "", errors.New("no dialog")
+	}
+	return f.save, nil
+}
+
+type harness struct {
+	*ui.Tester
+	t       *testing.T
+	a       *App
+	p       *presenter.Presenter
+	dialogs *fakeDialogs
+	cfg     app.Config
+	cfgPath string
+}
+
+func startWith(t *testing.T, cfg app.Config, cfgPath string) *harness {
+	t.Helper()
+	h := &harness{t: t, p: presenter.New(app.New(cfg, cfgPath)), dialogs: &fakeDialogs{}, cfg: cfg, cfgPath: cfgPath}
+	h.a = New(h.p, Resolve(cfg, Flags{}), h.dialogs)
+	h.Tester = ui.NewTesterWith(h.a.View, 1360, 860, ui.TesterOptions{Dark: true, ReduceMotion: true})
+	h.SetLocale("zh-Hans")
+	t.Cleanup(func() {
+		h.settle()
+		if u := h.Untracked(); len(u) > 0 {
+			t.Errorf("untracked signal reads: %v", u)
+		}
+		if w := h.OwnedWrites(); len(w) > 0 {
+			t.Errorf("signals written while building views: %v", w)
+		}
+		h.Close()
+		if err := h.p.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	h.settle()
+	return h
+}
+
+func start(t *testing.T, all bool) *harness {
+	t.Helper()
+	cfg, cfgPath := fx.Config(t, all)
+	return startWith(t, cfg, cfgPath)
+}
+
+func (h *harness) settle() {
+	h.t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		h.Frame()
+		h.Frame()
+		if h.a.pending == 0 && h.a.started {
+			h.Advance(300 * time.Millisecond)
+			if h.a.pending == 0 {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			h.t.Fatalf("still %d background jobs", h.a.pending)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func (h *harness) click(name string) {
+	h.t.Helper()
+	if err := h.Click(name); err != nil {
+		h.t.Fatalf("click %q: %v\nshown: %q", name, err, h.Texts())
+	}
+	h.settle()
+}
+
+func (h *harness) wants(texts ...string) {
+	h.t.Helper()
+	for _, w := range texts {
+		if !h.HasText(w) {
+			h.t.Fatalf("%q is not shown\nshown: %q", w, h.Texts())
+		}
+	}
+}
+
+func (h *harness) lacks(texts ...string) {
+	h.t.Helper()
+	for _, w := range texts {
+		if h.HasText(w) {
+			h.t.Fatalf("%q is shown\nshown: %q", w, h.Texts())
+		}
+	}
+}
+
+func (h *harness) fill(label, text string) {
+	h.t.Helper()
+	if err := h.Focus(label); err != nil {
+		h.t.Fatal(err)
+	}
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Type(text)
+}
+
+func (h *harness) shot(name string) {
+	h.t.Helper()
+	dir := os.Getenv("GUI_SHOTS")
+	if dir == "" {
+		return
+	}
+	h.Advance(time.Second)
+	f, err := os.Create(filepath.Join(dir, name+".png"))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, h.Image()); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h *harness) text(path string) string {
+	h.t.Helper()
+	it, err := h.p.LoadItem(path)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return it.Text
+}
+
+func TestEmptyWindow(t *testing.T) {
+	h := startWith(t, app.Config{}, filepath.Join(t.TempDir(), "config.json"))
+	h.wants("打开一个 PVF 开始编辑", "未打开 PVF", "内置")
+	h.shot("empty")
+	h.click("变更与打包")
+	h.wants("还没有修改")
+	h.a.page.Set(pageKB)
+	h.settle()
+	h.wants("输入关键字搜索教程和问答")
+
+	cfg, _ := fx.Config(t, true)
+	h.dialogs.open, h.dialogs.dir = cfg.PVFPath, cfg.KBDir
+	h.a.page.Set(pageSettings)
+	h.settle()
+	h.click("选择外部目录")
+	h.wants("外部")
+	h.a.page.Set(pageBrowse)
+	h.settle()
+	h.click("打开 PVF")
+	h.wants("无影剑-艾雷诺", "羊毛背心")
+	h.dialogs.dir = cfg.ClientDir
+	h.click("设置与 MCP")
+	h.click("选择贴图目录")
+	saved := app.LoadConfig(h.cfgPath)
+	if saved.PVFPath != cfg.PVFPath || saved.KBDir != cfg.KBDir || saved.ClientDir != cfg.ClientDir {
+		t.Errorf("saved config %+v", saved)
+	}
+}
+
+func TestOpenFailure(t *testing.T) {
+	h := startWith(t, app.Config{PVFPath: filepath.Join(t.TempDir(), "missing.pvf"), KBDir: "/nonexistent"},
+		filepath.Join(t.TempDir(), "config.json"))
+	h.wants("无法打开", "打开一个 PVF 开始编辑", "知识库无法使用")
+	h.click("关闭提示")
+	h.lacks("missing.pvf")
+}
+
+func TestBrowseAndIcon(t *testing.T) {
+	h := start(t, true)
+	h.wants("装备", "道具/礼盒", "技能", "怪物", "NPC", "商店", "任务", "副本", "地图", "宠物", "20001", "2 项")
+	h.click("无影剑-艾雷诺")
+	h.wants("物理攻击力", "520", "攻击速度", "Lv.50", "攻击时有 3% 的几率施放裂波斩", "传说中看不见剑身的光剑", "里·鬼剑术", fx.Sword)
+	if _, ok := h.Find("物品图标"); !ok {
+		t.Error("no icon")
+	}
+	h.shot("preview")
+
+	h.fill("搜索物品", "羊毛")
+	h.settle()
+	h.wants("1 项")
+	h.fill("搜索物品", "")
+	h.settle()
+	h.click("道具/礼盒")
+	h.wants("冒险家礼盒", "体力药水")
+	h.click("冒险家礼盒")
+	h.wants("包含物品", "× 5")
+	h.shot("gift")
+	h.click("返回")
+	h.wants("物理攻击力")
+
+	h.click("原始目录")
+	h.wants("equipment", "stackable", "sqr")
+	h.fill("筛选路径", "custom nut")
+	h.settle()
+	h.click("custom.nut")
+	h.wants("这个文件没有物品预览")
+	h.shot("tree")
+	h.fill("筛选路径", "raw")
+	h.settle()
+	h.click("raw.bin")
+	h.click("代码视图")
+	h.wants("无法以文本显示这个文件")
+}
+
+func TestClickToEdit(t *testing.T) {
+	h := start(t, true)
+	h.click("无影剑-艾雷诺")
+
+	h.click("修改物理攻击力")
+	h.wants("[equipment physical attack]")
+	h.fill("输入物理攻击力上限", "777")
+	h.fill("输入物理攻击力下限", "700")
+	h.shot("edit")
+	h.click("应用到暂存")
+	h.wants("777", "修改")
+	h.lacks("应用到暂存")
+	if text := h.text(fx.Sword); !strings.Contains(text, "[equipment physical attack]\r\n777\t700") {
+		t.Fatalf("not staged:\n%s", text)
+	}
+	d := h.a.browse.cur.Peek()
+	if !strings.Contains(d.buf.String(), "777\t700") || d.buf.Modified() {
+		t.Errorf("the code view did not follow: modified %v\n%s", d.buf.Modified(), d.buf)
+	}
+	if n := h.a.info.Peek().StagedFiles; n != 1 {
+		t.Errorf("%d staged files", n)
+	}
+
+	h.click("修改名称")
+	h.fill("输入名称", "屠龙宝刀")
+	h.Key(0, ui.KeyEnter)
+	h.settle()
+	if n := strings.Count(strings.Join(h.Texts(), "\n"), "屠龙宝刀"); n < 2 {
+		t.Errorf("the new name shows %d times", n)
+	}
+
+	h.click("修改品级")
+	h.click("神器")
+	h.click("应用到暂存")
+	if !strings.Contains(h.text(fx.Sword), "[rarity]\r\n3") {
+		t.Error("rarity not staged")
+	}
+	h.click("修改力量")
+	h.fill("输入力量", "abc")
+	h.click("应用到暂存")
+	h.wants("应用到暂存", "abc")
+	if h.a.browse.cur.Peek().card.err.Peek() == "" {
+		t.Error("no error for an invalid number")
+	}
+	h.Key(0, ui.KeyEscape)
+	h.settle()
+	h.lacks("应用到暂存")
+
+	h.click("新增属性")
+	h.fill("筛选属性", "移动")
+	h.settle()
+	h.shot("add")
+	h.click("新增移动速度")
+	h.fill("输入移动速度", "30")
+	h.click("应用到暂存")
+	h.wants("移动速度")
+	if !strings.Contains(h.text(fx.Sword), "[move speed]\r\n30") {
+		t.Error("attribute not added")
+	}
+	h.click("修改移动速度")
+	h.click("删除")
+	if strings.Contains(h.text(fx.Sword), "[move speed]") {
+		t.Error("attribute not deleted")
+	}
+
+	h.click("修改基本说明")
+	h.fill("输入基本说明", "第一行\n第二行")
+	h.click("应用到暂存")
+	h.wants("第一行\n第二行")
+
+	h.Advance(reindexPause + time.Second)
+	h.settle()
+	h.fill("搜索物品", "屠龙")
+	h.settle()
+	h.wants("1 项")
+}
+
+func TestCodeView(t *testing.T) {
+	h := start(t, true)
+	h.click("无影剑-艾雷诺")
+	h.click("代码视图")
+	d := h.a.browse.cur.Peek()
+	before := h.text(fx.Sword)
+	replace := func(old, new string) {
+		t.Helper()
+		i := strings.Index(d.buf.String(), old)
+		if i < 0 {
+			t.Fatalf("%q not in\n%s", old, d.buf)
+		}
+		d.buf.Edit(editor.Edit{Start: i, End: i + len(old), Text: new})
+		h.settle()
+	}
+	replace("无影剑-艾雷诺", "代码改名")
+	h.wants("未保存")
+	h.shot("code")
+
+	h.click("仿游戏预览 & 直改")
+	h.wants("代码视图里有未保存的修改")
+	h.click("修改名称")
+	h.lacks("应用到暂存")
+	h.click("羊毛背心")
+	h.click("返回")
+	if h.a.browse.cur.Peek() != d || !d.buf.Modified() {
+		t.Fatal("the draft is gone")
+	}
+	h.click("前往代码视图")
+	if err := h.Focus("代码"); err != nil {
+		t.Fatal(err)
+	}
+	h.Key(ui.Cmd, ui.KeyS)
+	h.settle()
+	h.lacks("未保存")
+	if text := h.text(fx.Sword); text != strings.Replace(before, "无影剑-艾雷诺", "代码改名", 1) {
+		t.Errorf("saved text differs beyond the edit:\n%q", text)
+	}
+	h.click("仿游戏预览 & 直改")
+	h.wants("代码改名")
+
+	h.click("代码视图")
+	replace("[rarity]", "[rarity")
+	h.click("保存到暂存")
+	h.wants("未保存到暂存", "第")
+	if len(d.st.Diagnostics()) == 0 {
+		t.Error("no diagnostics")
+	}
+	h.shot("errors")
+	if strings.Contains(h.text(fx.Sword), "[rarity\r") {
+		t.Error("broken code was staged")
+	}
+	h.click("还原")
+	h.lacks("未保存")
+}
+
+func TestReferences(t *testing.T) {
+	h := start(t, false)
+	h.click("无影剑-艾雷诺")
+	h.click("引用反查")
+	h.wants("处引用", "冒险家礼盒", fx.Shop)
+	h.shot("refs")
+	h.click("冒险家礼盒")
+	if d := h.a.browse.cur.Peek(); d.path != fx.Gift {
+		t.Errorf("jumped to %s", d.path)
+	}
+}
+
+func TestChangesAndExport(t *testing.T) {
+	h := start(t, true)
+	original, err := os.ReadFile(h.cfg.PVFPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.click("无影剑-艾雷诺")
+	h.click("修改使用等级")
+	h.fill("输入使用等级", "60")
+	h.click("应用到暂存")
+	h.click("羊毛背心")
+	h.click("修改名称")
+	h.fill("输入名称", "丝绸背心")
+	h.click("应用到暂存")
+
+	h.click("变更与打包")
+	h.wants("2 个文件有暂存修改", "sword.equ", "coat.equ", "Split")
+	h.click("sword.equ")
+	h.shot("diff-split")
+	h.click("Unified")
+	h.shot("diff-unified")
+	h.click("效果对比")
+	h.wants("修改前", "修改后", "Lv.50", "Lv.60")
+	h.shot("compare")
+	h.click("校验暂存")
+	h.wants("校验通过")
+	h.shot("report")
+
+	h.click("撤销此文件")
+	h.wants("撤销此文件的修改？")
+	h.shot("confirm")
+	h.a.ask.Peek().do()
+	h.a.ask.Set(nil)
+	h.settle()
+	h.wants("1 个文件有暂存修改")
+	if strings.Contains(h.text(fx.Sword), "\r\n60\r\n") {
+		t.Error("not rolled back")
+	}
+
+	h.dialogs.save = h.cfg.PVFPath
+	h.click("安全重打包导出")
+	h.wants("导出失败")
+	h.click("知道了")
+	h.dialogs.save = filepath.Join(t.TempDir(), "out.pvf")
+	h.click("安全重打包导出")
+	h.wants("导出完成")
+	revealed := ""
+	h.a.reveal = func(p string) { revealed = p }
+	h.click("在文件夹中显示")
+	if revealed != h.dialogs.save {
+		t.Errorf("revealed %q", revealed)
+	}
+	if now, _ := os.ReadFile(h.cfg.PVFPath); !slices.Equal(now, original) {
+		t.Error("the original PVF changed")
+	}
+	out := presenter.New(app.New(app.Config{}, filepath.Join(t.TempDir(), "c.json")))
+	defer out.Close()
+	if err := out.OpenPVFWith(h.dialogs.save, "", filepath.Join(t.TempDir(), "s"), pvf.EncodingUTF8); err != nil {
+		t.Fatal(err)
+	}
+	if it, err := out.LoadItem(fx.Coat); err != nil || it.Tooltip.Name != "丝绸背心" {
+		t.Errorf("exported %v, %v", it, err)
+	}
+
+	h.click("全部回滚")
+	h.a.ask.Peek().do()
+	h.a.ask.Set(nil)
+	h.settle()
+	h.wants("还没有修改")
+	h.click("去浏览与编辑")
+	h.wants("羊毛背心")
+}
+
+func TestKnowledgeBase(t *testing.T) {
+	h := start(t, true)
+	h.click("知识库")
+	h.fill("搜索知识库", "暴击")
+	h.settle()
+	h.wants("暴击率公式", "暴击怎么改")
+	h.click("暴击率公式")
+	h.wants("物理暴击")
+	h.shot("kb")
+	h.click("Nut API")
+	h.fill("搜索知识库", "passive")
+	h.settle()
+	h.click("sq_AddPassiveObject")
+	h.wants("sq_AddPassiveObject(obj, id)", "obj 角色, id 编号", "bool")
+	h.shot("nut")
+	h.click("字段词典")
+	h.fill("搜索知识库", "[minimum level]")
+	h.settle()
+	h.click("字段注释词典")
+	h.wants("匹配内容", "等级限制")
+}
+
+func TestReferencePVF(t *testing.T) {
+	h := start(t, false)
+	h.click("无影剑-艾雷诺")
+	h.dialogs.open = fx.WritePVF(t, t.TempDir(), "ref.pvf", func(m map[string]string) {
+		m[fx.Sword] = strings.Replace(m[fx.Sword], "128000", "999", 1)
+	})
+	h.click("设置与 MCP")
+	h.click("选择参考 PVF")
+	h.click("浏览与编辑")
+	h.click("代码视图")
+	h.wants("对比")
+	h.a.browse.cur.Peek().vsRef.Set(true)
+	h.a.browse.cur.Peek().rebase()
+	if b := h.a.browse.cur.Peek().base.String(); !strings.Contains(b, "999") {
+		t.Errorf("base is not the reference:\n%s", b)
+	}
+}
+
+func TestSettingsAndEmbeddedMCP(t *testing.T) {
+	h := start(t, false)
+	t.Cleanup(func() { h.a.stopMCP() })
+	h.click("设置与 MCP")
+	h.wants("内置 MCP 服务（AI Agent 接入）", "启动 MCP 服务", "CORS 允许来源")
+	h.a.mcp.portText.Set("0")
+
+	h.a.mcp.portText.Set("27891")
+	h.click("启动 MCP 服务")
+	h.wants("停止 MCP 服务", "http://127.0.0.1:27891/mcp")
+	h.a.mcp.originsText.Set("https://studio.example.com, *")
+	h.click("应用 CORS")
+	if got := h.a.mcp.server.AllowedOrigins(); len(got) != 2 || got[0] != "https://studio.example.com" || got[1] != "*" {
+		t.Fatalf("live AllowedOrigins = %v", got)
+	}
+	h.click("停止 MCP 服务")
+	h.wants("启动 MCP 服务")
+}
+
+func TestSwitchPVFGuardsDrafts(t *testing.T) {
+	h := start(t, false)
+	h.click("羊毛背心")
+	d := h.a.browse.cur.Peek()
+	d.buf.Edit(editor.Edit{Text: "x"})
+	h.settle()
+	other := fx.WritePVF(t, t.TempDir(), "other.pvf", func(m map[string]string) {
+		m[fx.Coat] = strings.Replace(m[fx.Coat], "羊毛背心", "另一件背心", 1)
+	})
+	h.dialogs.open = other
+	h.click("打开 PVF")
+	h.wants("有未应用的修改")
+	h.click("取消")
+	h.wants("羊毛背心")
+	t.Setenv("HOME", t.TempDir())
+	h.click("打开 PVF")
+	h.click("丢弃并继续")
+	h.wants("另一件背心")
+	if h.a.browse.cur.Peek() != nil || len(h.a.browse.docs) != 0 {
+		t.Error("the old file still shows")
+	}
+}
+
+func TestResolve(t *testing.T) {
+	cfg := app.Config{PVFPath: "/a.pvf", SessionDir: "/s", Encoding: pvf.EncodingTW, KBDir: "/kb"}
+	if st := Resolve(cfg, Flags{}); st.Session != "/s" || st.Encoding != pvf.EncodingTW || st.KB != "/kb" {
+		t.Errorf("%+v", st)
+	}
+	if st := Resolve(cfg, Flags{PVF: "/b.pvf"}); st.PVF != "/b.pvf" || st.Session != "" || st.Encoding != pvf.EncodingAuto {
+		t.Errorf("%+v", st)
+	}
+	if st := Resolve(cfg, Flags{PVF: "/b.pvf", Session: "/t", Encoding: pvf.EncodingCN}); st.Session != "/t" || st.Encoding != pvf.EncodingCN {
+		t.Errorf("%+v", st)
+	}
+}
+
+func TestTokenizePVF(t *testing.T) {
+	var kinds []editor.TokenKind
+	var state uint64
+	for _, line := range []string{"#PVF_File", "[name]", "`多行", "文字` 12\t-3", "`[swordman]`", "[broken", "`"} {
+		var toks []editor.Token
+		toks, state = tokenizePVF(line, state, nil)
+		end := 0
+		for _, tk := range toks {
+			if tk.End <= end {
+				t.Fatalf("%q: tokens %v do not advance", line, toks)
+			}
+			end = tk.End
+			if tk.Kind != editor.TokenText {
+				kinds = append(kinds, tk.Kind)
+			}
+		}
+		if end != len(line) {
+			t.Fatalf("%q: tokens end at %d", line, end)
+		}
+	}
+	want := []editor.TokenKind{editor.TokenMeta, editor.TokenTag, editor.TokenString, editor.TokenString, editor.TokenNumber,
+		editor.TokenNumber, editor.TokenConstant, editor.TokenTag, editor.TokenString}
+	if !slices.Equal(kinds, want) || state != pvfInString {
+		t.Errorf("kinds %v, state %d", kinds, state)
+	}
+}
+
+func TestLabels(t *testing.T) {
+	if got := thousands(1234567) + thousands(999) + thousands(0); got != "1,234,5679990" {
+		t.Error(got)
+	}
+	if rowPath("a/b"+rowKeySep+"2") != "a/b" || domain.CategoryLabel(domain.CategoryEquipment) == "" {
+		t.Error("row path")
+	}
+}

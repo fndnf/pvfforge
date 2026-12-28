@@ -1,0 +1,288 @@
+package pvf
+
+import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
+	"strings"
+	"sync"
+)
+
+type StringEntry struct {
+	Index    int
+	RawBytes []byte
+	Text     string
+}
+
+type StringTable struct {
+	mu       sync.RWMutex
+	encoding Encoding
+	entries  []StringEntry
+	byText   map[string]int
+	dirty    bool
+}
+
+func NewStringTable(enc Encoding) *StringTable {
+	if enc == "" || enc == EncodingAuto {
+		enc = EncodingTW
+	}
+	return &StringTable{
+		encoding: enc,
+		byText:   make(map[string]int),
+	}
+}
+
+func ParseStringTable(raw []byte, enc Encoding) (*StringTable, error) {
+	if len(raw) < 4 {
+		return nil, fmt.Errorf("stringtable.bin too small (%d bytes)", len(raw))
+	}
+	count := int(binary.LittleEndian.Uint32(raw[0:4]))
+	headerEnd := 4 + (count+1)*4
+	if count < 0 || headerEnd > len(raw) {
+		return nil, fmt.Errorf("invalid stringtable.bin header: count=%d len=%d", count, len(raw))
+	}
+
+	rawSlices := make([][]byte, count)
+	for i := 0; i < count; i++ {
+		off1 := int(binary.LittleEndian.Uint32(raw[4+i*4 : 8+i*4]))
+		off2 := int(binary.LittleEndian.Uint32(raw[8+i*4 : 12+i*4]))
+		start := off1 + 4
+		end := off2 + 4
+		if start < headerEnd || end < start || end > len(raw) {
+			return nil, fmt.Errorf("stringtable.bin entry %d out of bounds: [%d:%d] len=%d", i, start, end, len(raw))
+		}
+		buf := make([]byte, end-start)
+		copy(buf, raw[start:end])
+		rawSlices[i] = buf
+	}
+
+	if enc == "" || enc == EncodingAuto {
+		enc = DetectEncoding(rawSlices)
+	}
+
+	st := &StringTable{
+		encoding: enc,
+		entries:  make([]StringEntry, count),
+		byText:   make(map[string]int, count),
+	}
+	for i, b := range rawSlices {
+		txt, _ := DecodeText(b, enc)
+		st.entries[i] = StringEntry{
+			Index:    i,
+			RawBytes: b,
+			Text:     txt,
+		}
+		if _, exists := st.byText[txt]; !exists {
+			st.byText[txt] = i
+		}
+	}
+	return st, nil
+}
+
+func (st *StringTable) Encoding() Encoding {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	return st.encoding
+}
+
+func (st *StringTable) Count() int {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	return len(st.entries)
+}
+
+func (st *StringTable) Dirty() bool {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	return st.dirty
+}
+
+func (st *StringTable) Get(idx int) (string, bool) {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	if idx < 0 || idx >= len(st.entries) {
+		return "", false
+	}
+	return st.entries[idx].Text, true
+}
+
+func (st *StringTable) Lookup(text string) int {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	if idx, ok := st.byText[text]; ok {
+		return idx
+	}
+	return -1
+}
+
+func (st *StringTable) Intern(text string) (int, error) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if idx, ok := st.byText[text]; ok {
+		return idx, nil
+	}
+	raw, err := EncodeTextStrict(text, st.encoding)
+	if err != nil {
+		return -1, err
+	}
+	idx := len(st.entries)
+	st.entries = append(st.entries, StringEntry{
+		Index:    idx,
+		RawBytes: raw,
+		Text:     text,
+	})
+	st.byText[text] = idx
+	st.dirty = true
+	return idx, nil
+}
+
+func (st *StringTable) Clone() *StringTable {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	cp := &StringTable{
+		encoding: st.encoding,
+		entries:  make([]StringEntry, len(st.entries)),
+		byText:   make(map[string]int, len(st.byText)),
+		dirty:    st.dirty,
+	}
+	for i, e := range st.entries {
+		b := make([]byte, len(e.RawBytes))
+		copy(b, e.RawBytes)
+		cp.entries[i] = StringEntry{
+			Index:    e.Index,
+			RawBytes: b,
+			Text:     e.Text,
+		}
+	}
+	for k, v := range st.byText {
+		cp.byText[k] = v
+	}
+	return cp
+}
+
+func (st *StringTable) Encode() []byte {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+
+	count := len(st.entries)
+	dataStart := count*4 + 4
+	totalData := 0
+	for i := range st.entries {
+		totalData += len(st.entries[i].RawBytes)
+	}
+
+	out := make([]byte, 4+(count+1)*4+totalData)
+	binary.LittleEndian.PutUint32(out[0:4], uint32(count))
+
+	cursor := 0
+	for i := range st.entries {
+		binary.LittleEndian.PutUint32(out[4+i*4:8+i*4], uint32(dataStart+cursor))
+		cursor += len(st.entries[i].RawBytes)
+	}
+	binary.LittleEndian.PutUint32(out[4+count*4:8+count*4], uint32(dataStart+cursor))
+
+	writePos := 4 + (count+1)*4
+	for i := range st.entries {
+		n := copy(out[writePos:], st.entries[i].RawBytes)
+		writePos += n
+	}
+	return out
+}
+
+type StringView struct {
+	mu    sync.RWMutex
+	files []*StrFile
+}
+
+type StrFile struct {
+	Path    string
+	Entries map[string]string
+}
+
+func NewStringView() *StringView {
+	return &StringView{}
+}
+
+func LoadStringView(lstData []byte, st *StringTable, enc Encoding, readFile func(path string) ([]byte, error)) (*StringView, error) {
+	sv := &StringView{}
+	if len(lstData) < 12 || !IsBinaryScript(lstData) {
+		return sv, nil
+	}
+	count := (len(lstData) - 2) / 10
+	sv.files = make([]*StrFile, count)
+	for i := 0; i < count; i++ {
+		off := 2 + i*10
+		if off+10 > len(lstData) {
+			break
+		}
+		strIdx := int(binary.LittleEndian.Uint32(lstData[off+6 : off+10]))
+		strFilePath, ok := st.Get(strIdx)
+		if !ok || strFilePath == "" {
+			continue
+		}
+		sf := &StrFile{
+			Path:    NormalizePath(strFilePath),
+			Entries: make(map[string]string),
+		}
+		sv.files[i] = sf
+		raw, err := readFile(sf.Path)
+		if err != nil || len(raw) == 0 {
+			continue
+		}
+		text, _ := DecodeText(raw, enc)
+		ParseStrContent(text, sf.Entries)
+	}
+	return sv, nil
+}
+
+func ParseStrContent(content string, dst map[string]string) {
+	content = strings.ReplaceAll(content, "\r\n", "\n")
+	content = strings.ReplaceAll(content, "\r", "\n")
+	for _, line := range strings.Split(content, "\n") {
+		if len(line) == 0 || strings.HasPrefix(line, "//") {
+			continue
+		}
+		idx := strings.IndexByte(line, '>')
+		if idx <= 0 {
+			continue
+		}
+		key := line[:idx]
+		val := line[idx+1:]
+		if _, exists := dst[key]; !exists {
+			dst[key] = val
+		}
+	}
+}
+
+func (sv *StringView) Lookup(strID int, key string) (string, bool) {
+	if sv == nil {
+		return "", false
+	}
+	sv.mu.RLock()
+	defer sv.mu.RUnlock()
+	if strID < 0 || strID >= len(sv.files) || sv.files[strID] == nil {
+		return "", false
+	}
+	val, ok := sv.files[strID].Entries[key]
+	return val, ok
+}
+
+func (sv *StringView) FileCount() int {
+	if sv == nil {
+		return 0
+	}
+	sv.mu.RLock()
+	defer sv.mu.RUnlock()
+	return len(sv.files)
+}
+
+func FormatStrFile(entries map[string]string, keys []string) string {
+	var buf bytes.Buffer
+	for _, k := range keys {
+		buf.WriteString(k)
+		buf.WriteByte('>')
+		buf.WriteString(entries[k])
+		buf.WriteString("\r\n")
+	}
+	return buf.String()
+}

@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate KB, vet and test
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go generate ./internal/kb
+          go vet ./...
+          GOOS=windows GOARCH=amd64 go vet ./...
+          GOOS=windows GOARCH=arm64 go vet ./...
+          go test -count=1 ./...
+
+      - name: Package cross-platform binaries
+        run: |
+          chmod +x scripts/package-release.sh
+          ./scripts/package-release.sh "${{ steps.version.outputs.tag }}"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: PvfForge ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          body: |
+            ## PvfForge ${{ steps.version.outputs.tag }}
+
+            开源、跨平台、纯 Go 原生 UI（MyGo）打造的 DNF `Script.pvf` 编辑器，内置 AI Agent MCP 服务与技术知识库。
+
+            ### 下载说明
+            - **macOS (Apple Silicon / M 系列)**：`PvfForge-${{ steps.version.outputs.tag }}-darwin-arm64.zip`（含 `PvfForge.app` 双击即开 + `pvfforge` CLI 软链）
+            - **macOS (Intel)**：`PvfForge-${{ steps.version.outputs.tag }}-darwin-amd64.zip`
+            - **Windows (x64 / amd64)**：`PvfForge-${{ steps.version.outputs.tag }}-windows-amd64.zip`（含 `PvfForge.exe`，无控制台黑框）
+            - **Windows (ARM64)**：`PvfForge-${{ steps.version.outputs.tag }}-windows-arm64.zip`（适用于 Windows ARM64 / Apple Silicon 虚拟机）
+
+            > 首次打开若 macOS 提示未签名，可执行：`xattr -dr com.apple.quarantine PvfForge.app`
+
+            ### 核心特性
+            - **无损 PVF 引擎**：支持自动编码识别（Big5/GBK/CP949/SJIS/UTF-8）、暂存区安全编辑、多维度校验、回滚与无损重打包，不直接覆盖原文件
+            - **仿游戏可视化预览与直改**：装备/道具/礼盒/套装/NPC/商店/商城/掉落/任务/副本/技能树可视化浏览与所见即所得修改，与代码视图实时双向同步
+            - **客户端贴图与动画浏览**：零依赖解析 `ImagePacks2` NPK/IMG（v1/v2/v4/v5/v6 + DXT1/3/5）与二进制/文本 ANI 动画
+            - **双 PVF 对比与搬运 / 体检与瘦身**：支持跨端搬运、PVF 孤儿文件检测清理，以及基于 PVF 引用的客户端贴图体检与瘦身（实验性，仅覆盖 `ImagePacks2` 贴图）
+            - **单文件内置 MCP 与知识库**：GUI 内置实时 Streamable HTTP MCP 服务（`设置与 MCP` 一键开关与复制配置），并内置 3,979 条清洗后的 DNF/PVF 技术文档与 766 条 Nut API
+          files: |
+            dist/release/${{ steps.version.outputs.tag }}/PvfForge-*.zip
+            dist/release/${{ steps.version.outputs.tag }}/SHA256SUMS.txt

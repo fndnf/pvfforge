@@ -1,0 +1,1 @@
+# Generated embedded KB archives are built from kb/ via `make kb` (`go generate ./internal/kb`).

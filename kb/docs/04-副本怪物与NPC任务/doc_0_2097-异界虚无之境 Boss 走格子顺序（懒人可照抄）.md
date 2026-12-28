@@ -1,0 +1,4758 @@
+---
+kb_id: "doc_0_2097"
+domain: "doc"
+domain_name: "技术文档"
+topic: "04-副本怪物与NPC任务"
+category: "副本"
+title: "异界虚无之境 Boss 走格子顺序（懒人可照抄）"
+author: "三哥"
+pub_time: "2024-09-16 17:47:37"
+views: 999
+replies: 22
+---
+
+根据之前学院里发的教程，重写了一下顺序，可能与之前国服的还有些许差距，但起码是一条线了，不需要跳起来，方向键跑就行。
+
+其实根据学院教程都能自己编顺序，不过嫌麻烦的可以直接抄我这份就行。
+
+进路径passiveobject/actionobject/monster/dimensiongate/cosmofiend/gaunis/_namgyu/start_tile_red01.obj
+
+最下方有8个文件，依次改动如下：
+
+passiveobject/actionobject/monster/dimensiongate/cosmofiend/gaunis/_namgyu/action/15/red_master_01.act
+
+#PVF_File
+
+[MOTION]
+
+ [BASE ANI]
+
+ `../ani/master_object_r.ani`
+
+[/MOTION]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 16 16
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 0
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [DESTROY]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 1 1
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 1
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9502
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 365 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 2 2
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 2
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9503
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 220 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 3 3
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 3
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9504
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 140 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 4 4
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 4
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9505
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 70 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 5 5
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 5
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9506
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 150 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 6 6
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 6
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9507
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 0 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 7 7
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 7
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9508
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 80 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 8 8
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 8
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9509
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 225 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 9 9
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 9
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9510
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 305 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 10 10
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 10
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9511
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 450 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 11 11
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 11
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9512
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 375 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 12 12
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 12
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9513
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 520 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 13 13
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 13
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9514
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 590 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 14 14
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 14
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9546
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 445 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+passiveobject/actionobject/monster/dimensiongate/cosmofiend/gaunis/_namgyu/action/15/red_master_02.act
+
+#PVF_File
+
+[MOTION]
+
+ [BASE ANI]
+
+ `../ani/master_object_r.ani`
+
+[/MOTION]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 16 16
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 0
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [DESTROY]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 1 1
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 1
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9502
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 225 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 2 2
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 2
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9503
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 305 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 3 3
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 3
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9504
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 450 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 4 4
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 4
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9505
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 375 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 5 5
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 5
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9506
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 520 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 6 6
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 6
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9507
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 590 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 7 7
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 7
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9508
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 445 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 8 8
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 8
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9509
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 365 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 9 9
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 9
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9510
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 220 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 10 10
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 10
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9511
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 140 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 11 11
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 11
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9512
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 70 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 12 12
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 12
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9513
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 150 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 13 13
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 13
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9514
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 0 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 14 14
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 14
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9546
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 80 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+passiveobject/actionobject/monster/dimensiongate/cosmofiend/gaunis/_namgyu/action/15/red_master_03.act
+
+#PVF_File
+
+[MOTION]
+
+ [BASE ANI]
+
+ `../ani/master_object_r.ani`
+
+[/MOTION]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 16 16
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 0
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [DESTROY]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 1 1
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 1
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9502
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 150 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 2 2
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 2
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9503
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 0 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 3 3
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 3
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9504
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 70 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 4 4
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 4
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9505
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 140 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 5 5
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 5
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9506
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 220 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 6 6
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 6
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9507
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 365 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 7 7
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 7
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9508
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 445 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 8 8
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 8
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9509
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 590 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 9 9
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 9
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9510
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 520 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 10 10
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 10
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9511
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 375 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 11 11
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 11
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9512
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 450 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 12 12
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 12
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9513
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 305 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 13 13
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 13
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9514
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 225 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 14 14
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 14
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9546
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 80 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+passiveobject/actionobject/monster/dimensiongate/cosmofiend/gaunis/_namgyu/action/15/red_master_04.act
+
+#PVF_File
+
+[MOTION]
+
+ [BASE ANI]
+
+ `../ani/master_object_r.ani`
+
+[/MOTION]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 16 16
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 0
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [DESTROY]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 1 1
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 1
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9502
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 150 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 2 2
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 2
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9503
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 220 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 3 3
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 3
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9504
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 140 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 4 4
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 4
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9505
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 70 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 5 5
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 5
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9506
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 0 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 6 6
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 6
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9507
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 80 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 7 7
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 7
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9508
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 225 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 8 8
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 8
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9509
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 305 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 9 9
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 9
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9510
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 445 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 10 10
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 10
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9511
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 375 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 11 11
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 11
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9512
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 520 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 12 12
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 12
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9513
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 590 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 13 13
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 13
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9514
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 445 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 14 14
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 14
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9546
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 365 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+passiveobject/actionobject/monster/dimensiongate/cosmofiend/gaunis/_namgyu/action/15/red_master_05.act
+
+#PVF_File
+
+[MOTION]
+
+ [BASE ANI]
+
+ `../ani/master_object_r.ani`
+
+[/MOTION]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 16 16
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 0
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [DESTROY]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 1 1
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 1
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9502
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 150 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 2 2
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 2
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9503
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 70 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 3 3
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 3
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9504
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 140 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 4 4
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 4
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9505
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 220 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 5 5
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 5
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9506
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 365 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 6 6
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 6
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9507
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 445 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 7 7
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 7
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9508
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 590 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 8 8
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 8
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9509
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 520 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 9 9
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 9
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9510
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 375 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 10 10
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 10
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9511
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 450 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 11 11
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 11
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9512
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 305 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 12 12
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 12
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9513
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 225 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 13 13
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 13
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9514
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 80 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 14 14
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 14
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9546
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 0 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+passiveobject/actionobject/monster/dimensiongate/cosmofiend/gaunis/_namgyu/action/15/red_master_06.act
+
+#PVF_File
+
+[MOTION]
+
+ [BASE ANI]
+
+ `../ani/master_object_r.ani`
+
+[/MOTION]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 16 16
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 0
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [DESTROY]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 1 1
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 1
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9502
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 365 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 2 2
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 2
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9503
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 445 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 3 3
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 3
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9504
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 590 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 4 4
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 4
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9505
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 520 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 5 5
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 5
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9506
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 450 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 6 6
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 6
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9507
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 375 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 7 7
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 7
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9508
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 305 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 8 8
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 8
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9509
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 225 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 9 9
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 9
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9510
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 80 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 10 10
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 10
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9511
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 0 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 11 11
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 11
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9512
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 150 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 12 12
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 12
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9513
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 70 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 13 13
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 13
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9514
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 140 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 14 14
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 14
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9546
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 220 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+passiveobject/actionobject/monster/dimensiongate/cosmofiend/gaunis/_namgyu/action/15/red_master_07.act
+
+#PVF_File
+
+[MOTION]
+
+ [BASE ANI]
+
+ `../ani/master_object_r.ani`
+
+[/MOTION]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 16 16
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 0
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [DESTROY]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 1 1
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 1
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9502
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 150 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 2 2
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 2
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9503
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 80 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 3 3
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 3
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9504
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 0 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 4 4
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 4
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9505
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 70 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 5 5
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 5
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9506
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 140 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 6 6
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 6
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9507
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 220 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 7 7
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 7
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9508
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 365 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 8 8
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 8
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9509
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 445 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 9 9
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 9
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9510
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 590 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 10 10
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 10
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9511
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 520 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 11 11
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 11
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9512
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 375 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 12 12
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 12
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9513
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 450 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 13 13
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 13
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9514
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 305 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 14 14
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 14
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9546
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 225 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+passiveobject/actionobject/monster/dimensiongate/cosmofiend/gaunis/_namgyu/action/15/red_master_08.act
+
+#PVF_File
+
+[MOTION]
+
+ [BASE ANI]
+
+ `../ani/master_object_r.ani`
+
+[/MOTION]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 16 16
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 0
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [DESTROY]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 1 1
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 1
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9502
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 375 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 2 2
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 2
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9503
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 520 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 3 3
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 3
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9504
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 590 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 4 4
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 4
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9505
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 445 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 5 5
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 5
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9506
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 365 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 6 6
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 6
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9507
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 220 90 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 7 7
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 7
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9508
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 140 120 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 8 8
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 8
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9509
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 70 60 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 9 9
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 9
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9510
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 150 30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 10 10
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 10
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9511
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 0 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 11 11
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 11
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9512
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 80 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 12 12
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 12
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9513
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 225 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 13 13
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 13
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9514
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 305 -30 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+[TRIGGER]
+
+ [FRAME]
+
+ 14 14
+
+ [DO BEHAVIOR]
+
+ [ME]
+
+ 14
+
+[/TRIGGER]
+
+[BEHAVIOR]
+
+ [CREATE PASSIVEOBJECT]
+
+ [INDEX]
+
+ 9546
+
+ [PARTICLE FILENAME]
+
+ ``
+
+ [LEVEL]
+
+ 0
+
+ [POS]
+
+ 450 0 0
+
+ [USE MY DIRECTION]
+
+ [/CREATE PASSIVEOBJECT]
+
+[/BEHAVIOR]
+
+写在最后：中秋将至，祝大家中秋快乐，万事顺心！！！！
