@@ -85,7 +85,7 @@ func TestTopBarFits(t *testing.T) {
 		h.Resize(width, 700)
 		h.settle()
 		last := float32(0)
-		for _, name := range []string{"浏览与编辑", "贴图与动画", "双包对比与搬运", "体检与瘦身", "变更与打包", "知识库", "设置与 MCP", "打开 PVF"} {
+		for _, name := range []string{"浏览与编辑", "贴图与动画", "双包对比与搬运", "体检与瘦身", "素材商店", "变更与打包", "知识库", "设置与 MCP", "打开 PVF"} {
 			box, ok := h.Find(name)
 			if !ok {
 				t.Fatalf("no %s at %v", name, width)

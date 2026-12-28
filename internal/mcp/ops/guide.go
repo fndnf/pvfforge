@@ -29,10 +29,11 @@ var guideCards = []guideCard{
 	{Key: "drop", Title: "掉落表 (worlddrop / independent_drop)", Aliases: []string{"worlddrop", "independent_drop", "掉落", "爆率"}, File: "guides/drop.md", Summary: "worlddrop 全等级段去重、independent_drop 17 列结构、双端同步"},
 	{Key: "new_item", Title: "新增/克隆物品与编号查重", Aliases: []string{"create", "clone", "new", "新增", "克隆", "编号"}, File: "guides/new_item.md", Summary: "克隆同类样本、equipment↔stackable 共享编号空间查重、改全名与文案"},
 	{Key: "nut", Title: "Squirrel (.nut) 脚本开发与修改", Aliases: []string{"sqr", "squirrel", "脚本"}, File: "guides/nut.md", Summary: "先查 kb_nut_api 函数签名、禁止单行压缩、花括号配平与裸编号盲区"},
+	{Key: "package", Title: "散装野包识别、打包与智能导入", Aliases: []string{"pkg", "loose", "import", "散装", "野包", "导入", "商店", "打包"}, File: "guides/package.md", Summary: "扫描散装目录/ZIP 读说明.txt、转为标准 .pvfpkg.zip、自动重映射 ID 与繁简适配导入"},
 }
 
 type GuideRequest struct {
-	Task string `json:"task,omitempty" doc:"Task topic: equipment, effects, set, skill, quest, shop, giftbox, drop, new_item, nut (or Chinese keyword). Omit to list all available guides."`
+	Task string `json:"task,omitempty" doc:"Task topic: equipment, effects, set, skill, quest, shop, giftbox, drop, new_item, nut, package (or Chinese keyword). Omit to list all available guides."`
 }
 
 type GuideTopic struct {

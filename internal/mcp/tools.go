@@ -324,6 +324,24 @@ func buildAllTools(allowRepack bool) []*tool {
 				}
 				return withImage(icon.PNG, icon)
 			}),
+		newTool(ToolsetCore, "pvf_pkg_inspect", "Inspect package", readOnly,
+			"Inspect and verify a .pvfpkg.zip package manifest, entries, patches and client assets.",
+			(*ops.Session).PkgInspect),
+		newTool(ToolsetCore, "pvf_pkg_export", "Export package", staging,
+			"Package items/APCs/giftboxes with dependencies, registrations and optional client IMGs into a .pvfpkg.zip.",
+			(*ops.Session).PkgExport),
+		newTool(ToolsetCore, "pvf_pkg_import", "Import package", staging,
+			"Import a .pvfpkg.zip into staging with ID/path remapping, ref rewriting, optional zh conversion and rollback. Run dry_run=true first.",
+			func(s *ops.Session, r ops.PkgImportRequest) (*workspace.ImportPackageResult, error) {
+				res, err := s.PkgImport(r)
+				if res != nil {
+					clipDiffs(res.Diffs)
+				}
+				return res, err
+			}),
+		newTool(ToolsetCore, "pvf_pkg_from_loose", "Scan or pack loose mod", staging,
+			"Scan a loose community folder/.zip (omit out_path to read readme docs, paths, .lst snippets and ambiguities) or pack into .pvfpkg.zip (set out_path).",
+			(*ops.Session).PkgFromLoose),
 
 		newTool(ToolsetRef, "pvf_ref_diff", "Compare with reference PVF", readOnly,
 			"Compare the primary PVF with the reference PVF file by file.",

@@ -67,9 +67,30 @@ func foldRune(r rune) rune {
 }
 
 var (
-	hanFold   [lastHan - firstHan + 1]uint16
-	otherFold = make(map[rune]rune)
+	hanFold     [lastHan - firstHan + 1]uint16
+	otherFold   = make(map[rune]rune)
+	hanRev      [lastHan - firstHan + 1]uint16
+	otherRev    = make(map[rune]rune)
 )
+
+// s2tOverrides pins the standard Traditional form for common 1-to-many
+// Simplified characters so Big5 conversion picks natural DNF/game phrasing.
+var s2tOverrides = map[rune]rune{
+	'发': '發', '后': '後', '干': '幹', '里': '裡', '斗': '鬥',
+	'复': '複', '台': '臺', '余': '餘', '冲': '衝', '制': '製',
+	'历': '曆', '只': '隻', '团': '團', '备': '備', '战': '戰',
+	'剑': '劍', '无': '無', '礼': '禮', '装': '裝', '药': '藥',
+	'云': '雲', '钟': '鐘', '范': '範', '松': '鬆', '谷': '穀',
+	'划': '劃', '准': '準', '游': '遊', '系': '係', '丰': '豐',
+	'汇': '匯', '尽': '盡', '脏': '臟', '坛': '壇', '须': '鬚',
+	'签': '簽', '纤': '纖', '腊': '臘', '碱': '鹼', '致': '緻',
+	'征': '徵', '获': '獲', '据': '據', '卷': '捲', '舍': '捨',
+	'面': '麵', '回': '迴', '向': '嚮', '合': '閤', '克': '剋',
+	'曲': '麴', '丑': '醜', '板': '闆', '表': '錶', '伙': '夥',
+	'咸': '鹹', '沉': '沈', '郁': '鬱', '蒙': '濛',
+	'占': '佔', '布': '佈', '并': '並', '采': '採', '当': '當',
+	'别': '別', '冬': '鼕', '借': '藉', '御': '禦', '扎': '紮',
+}
 
 func init() {
 	var from rune
@@ -83,8 +104,56 @@ func init() {
 		default:
 			otherFold[from] = r
 		}
+		// Build reverse simplified -> traditional map, preferring the first
+		// CJK Unified Ideograph mapping (skipping Compatibility Ideographs U+F900+).
+		if from >= firstHan && from <= lastHan {
+			if firstHan <= r && r <= lastHan {
+				if hanRev[r-firstHan] == 0 {
+					hanRev[r-firstHan] = uint16(from)
+				}
+			} else if _, exists := otherRev[r]; !exists {
+				otherRev[r] = from
+			}
+		}
 		from = 0
 	}
+	for s, t := range s2tOverrides {
+		if firstHan <= s && s <= lastHan {
+			hanRev[s-firstHan] = uint16(t)
+		} else {
+			otherRev[s] = t
+		}
+	}
+}
+
+// SimplifiedToTraditionalRune maps a Simplified Chinese rune to a Traditional
+// counterpart when known.
+func SimplifiedToTraditionalRune(r rune) (rune, bool) {
+	if firstHan <= r && r <= lastHan {
+		if to := hanRev[r-firstHan]; to != 0 && rune(to) != r {
+			return rune(to), true
+		}
+		return r, false
+	}
+	if to, ok := otherRev[r]; ok && to != r {
+		return to, true
+	}
+	return r, false
+}
+
+// TraditionalToSimplifiedRune maps a Traditional Chinese rune to its Simplified
+// counterpart when known.
+func TraditionalToSimplifiedRune(r rune) (rune, bool) {
+	if firstHan <= r && r <= lastHan {
+		if to := hanFold[r-firstHan]; to != 0 && rune(to) != r {
+			return rune(to), true
+		}
+		return r, false
+	}
+	if to, ok := otherFold[r]; ok && to != r {
+		return to, true
+	}
+	return r, false
 }
 
 const zhPairs = "" +

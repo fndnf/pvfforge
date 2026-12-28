@@ -30,6 +30,7 @@ func IsMutatingTool(name string) bool {
 		"pvf_clone_item",
 		"pvf_batch_edit",
 		"pvf_ref_port",
+		"pvf_pkg_import",
 		"pvf_stage_slim",
 		"pvf_rollback",
 		"pvf_repack":

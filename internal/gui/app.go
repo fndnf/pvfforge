@@ -24,6 +24,7 @@ const (
 	pageMedia
 	pageCompare
 	pageSlimming
+	pageStore
 	pageChanges
 	pageKB
 	pageSettings
@@ -66,6 +67,7 @@ type App struct {
 	media   mediaState
 	diffs   compareState
 	slim    slimState
+	store   storeState
 	changes changesState
 	kb      kbState
 	mcp     mcpState
@@ -87,6 +89,7 @@ func New(p *presenter.Presenter, startup Startup, dialogs Dialogs) *App {
 	a.media.init()
 	a.diffs.init()
 	a.slim.init()
+	a.store.init()
 	a.changes.init()
 	a.kb.init()
 	a.mcp.init(p.Config())
@@ -113,6 +116,8 @@ func (a *App) View() {
 					a.compareView()
 				case pageSlimming:
 					a.slimmingView()
+				case pageStore:
+					a.storeView()
 				case pageChanges:
 					a.changesView()
 				case pageKB:
@@ -139,6 +144,8 @@ func (a *App) View() {
 	})
 	ui.Watch(a.page.Get, func(page, _ int) {
 		switch page {
+		case pageStore:
+			a.storeEnsureLoaded()
 		case pageChanges:
 			a.loadChanges()
 		case pageKB:
@@ -159,6 +166,7 @@ func (a *App) resetPVFPages() {
 	a.media.resetPVF()
 	a.diffs.reset()
 	a.slim.reset()
+	a.store.resetPVF()
 }
 
 func (a *App) loadPage() {

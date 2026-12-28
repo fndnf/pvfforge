@@ -79,38 +79,84 @@ func (idx *Index) RefGraph() *RefGraph {
 	return idx.refGraph
 }
 
-type edgeRule struct {
-	registries []string
-	stride     int
-	offset     int
-	recordMiss bool
+// CodeRefRule describes which integer token positions inside a PVF section
+// refer to registered codes in one or more .lst registries.
+type CodeRefRule struct {
+	Registries []string
+	Stride     int
+	Offset     int
+	RecordMiss bool
+	SourceExts []string
 }
 
-var typedCodeRules = map[string]edgeRule{
-	"[appendage]":                          {registries: []string{"appendage"}, stride: 0, recordMiss: true},
-	"[appendage index]":                    {registries: []string{"appendage"}, stride: 0, recordMiss: true},
-	"[passive object]":                     {registries: []string{"passiveobject"}, stride: 1, recordMiss: true},
-	"[passive object index]":               {registries: []string{"passiveobject"}, stride: 0, recordMiss: true},
-	"[creature species]":                   {registries: []string{"creature"}, stride: 1, recordMiss: true},
-	"[creature]":                           {registries: []string{"creature"}, stride: 1, recordMiss: true},
-	"[need material]":                      {registries: []string{"stackable", "equipment"}, stride: 2, offset: 0},
-	"[sell]":                               {registries: []string{"equipment", "stackable"}, stride: 0},
-	"[sell item]":                          {registries: []string{"equipment", "stackable"}, stride: 0},
-	"[one a day item]":                     {registries: []string{"equipment", "stackable"}, stride: 0},
-	"[mileage item]":                       {registries: []string{"equipment", "stackable"}, stride: 2, offset: 0},
-	"[package data]":                       {registries: []string{"equipment", "stackable"}, stride: 2, offset: 0},
-	"[package data selection]":             {registries: []string{"equipment", "stackable"}, stride: 2, offset: 0},
-	"[package data include usable period]": {registries: []string{"equipment", "stackable"}, stride: 3, offset: 0},
-	"[random list]":                        {registries: []string{"equipment", "stackable"}, stride: 2, offset: 0},
-	"[pre required quest]":                 {registries: []string{"quest"}, stride: 0},
-	"[monster reward item]":                {registries: []string{"stackable", "equipment"}, stride: 0},
-	"[common champion drop item]":          {registries: []string{"equipment", "stackable"}, stride: 2, offset: 0},
-	"[super champion drop item]":           {registries: []string{"equipment", "stackable"}, stride: 2, offset: 0},
-	"[death tower item]":                   {registries: []string{"equipment", "stackable"}, stride: 2, offset: 0},
-	"[world drop]":                         {registries: []string{"equipment", "stackable"}, stride: 0},
-	"[independent drop]":                   {registries: []string{"equipment", "stackable"}, stride: 17, offset: 2},
-	"[npc]":                                {registries: []string{"npc"}, stride: 1},
-	"[summon monster]":                     {registries: []string{"monster"}, stride: 1},
+var typedCodeRules = map[string]CodeRefRule{
+	"[appendage]":                          {Registries: []string{"appendage"}, Stride: 0, RecordMiss: true},
+	"[appendage index]":                    {Registries: []string{"appendage"}, Stride: 0, RecordMiss: true},
+	"[passive object]":                     {Registries: []string{"passiveobject"}, Stride: 1, RecordMiss: true},
+	"[passive object index]":               {Registries: []string{"passiveobject"}, Stride: 0, RecordMiss: true},
+	"[limit passiveobject]":                {Registries: []string{"passiveobject"}, Stride: 0, RecordMiss: true, SourceExts: []string{".aic"}},
+	"[creature species]":                   {Registries: []string{"creature"}, Stride: 1, RecordMiss: true},
+	"[creature]":                           {Registries: []string{"creature"}, Stride: 1, RecordMiss: true},
+	"[need material]":                      {Registries: []string{"stackable", "equipment"}, Stride: 2, Offset: 0},
+	"[sell]":                               {Registries: []string{"equipment", "stackable"}, Stride: 0},
+	"[sell item]":                          {Registries: []string{"equipment", "stackable"}, Stride: 0},
+	"[one a day item]":                     {Registries: []string{"equipment", "stackable"}, Stride: 0},
+	"[mileage item]":                       {Registries: []string{"equipment", "stackable"}, Stride: 2, Offset: 0},
+	"[package data]":                       {Registries: []string{"equipment", "stackable"}, Stride: 2, Offset: 0},
+	"[package data selection]":             {Registries: []string{"equipment", "stackable"}, Stride: 2, Offset: 0},
+	"[package data include usable period]": {Registries: []string{"equipment", "stackable"}, Stride: 3, Offset: 0},
+	"[random list]":                        {Registries: []string{"equipment", "stackable"}, Stride: 2, Offset: 0},
+	"[pre required quest]":                 {Registries: []string{"quest"}, Stride: 0},
+	"[monster reward item]":                {Registries: []string{"stackable", "equipment"}, Stride: 0},
+	"[common champion drop item]":          {Registries: []string{"equipment", "stackable"}, Stride: 2, Offset: 0},
+	"[super champion drop item]":           {Registries: []string{"equipment", "stackable"}, Stride: 2, Offset: 0},
+	"[death tower item]":                   {Registries: []string{"equipment", "stackable"}, Stride: 2, Offset: 0},
+	"[world drop]":                         {Registries: []string{"equipment", "stackable"}, Stride: 0},
+	"[independent drop]":                   {Registries: []string{"equipment", "stackable"}, Stride: 17, Offset: 2},
+	"[npc]":                                {Registries: []string{"npc"}, Stride: 1},
+	"[summon monster]":                     {Registries: []string{"monster"}, Stride: 1},
+	"[summon apc]":                         {Registries: []string{"aicharacter"}, Stride: 1, RecordMiss: true},
+	"[ai character]":                       {Registries: []string{"aicharacter"}, Stride: 8, Offset: 0, RecordMiss: true},
+	"[party member]":                       {Registries: []string{"aicharacter"}, Stride: 2, Offset: 1, RecordMiss: true, SourceExts: []string{".aic"}},
+	"[equipment]":                          {Registries: []string{"equipment"}, Stride: 3, Offset: 0, RecordMiss: true, SourceExts: []string{".aic"}},
+	"[set item]":                           {Registries: []string{"equipment"}, Stride: 0},
+	"[set item master]":                    {Registries: []string{"equipment"}, Stride: 1},
+}
+
+// MatchCodeRefRule looks up the typed code reference rule for a lowercased
+// section tag in sourcePath.
+func MatchCodeRefRule(sectionLower, sourcePath string) (CodeRefRule, bool) {
+	rule, ok := typedCodeRules[sectionLower]
+	if !ok {
+		return CodeRefRule{}, false
+	}
+	if len(rule.SourceExts) > 0 {
+		ext := strings.ToLower(path.Ext(sourcePath))
+		matched := false
+		for _, want := range rule.SourceExts {
+			if ext == want {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return CodeRefRule{}, false
+		}
+	}
+	return rule, true
+}
+
+// CodeRefMatches reports whether the idxInSec-th integer token inside a section
+// carries a code according to rule.
+func CodeRefMatches(rule CodeRefRule, idxInSec int) bool {
+	switch rule.Stride {
+	case 0:
+		return true
+	case 1:
+		return idxInSec == 0
+	default:
+		return idxInSec%rule.Stride == rule.Offset
+	}
 }
 
 func (idx *Index) buildRefGraph() *RefGraph {
@@ -344,23 +390,14 @@ func (idx *Index) extractTypedEdges(
 		}
 
 		if tok.Type == pvf.TokenInt || tok.Type == pvf.TokenIntEx {
-			rule, hasRule := typedCodeRules[currentLower]
+			rule, hasRule := MatchCodeRefRule(currentLower, sourcePath)
 			if !hasRule {
 				continue
 			}
 			idxInSec := secIntIdx
 			secIntIdx++
 
-			match := false
-			switch rule.stride {
-			case 0:
-				match = true
-			case 1:
-				match = idxInSec == 0
-			default:
-				match = idxInSec%rule.stride == rule.offset
-			}
-			if !match {
+			if !CodeRefMatches(rule, idxInSec) {
 				continue
 			}
 
@@ -368,13 +405,13 @@ func (idx *Index) extractTypedEdges(
 			if code <= 0 {
 				continue
 			}
-			if target, regKey, ok := resolveCode(code, rule.registries); ok {
+			if target, regKey, ok := resolveCode(code, rule.Registries); ok {
 				addEdge(target, formatVia(), regKey, "code", code)
-			} else if rule.recordMiss {
+			} else if rule.RecordMiss {
 				u := UnresolvedRef{
 					Via:      formatVia(),
 					Code:     code,
-					Registry: strings.Join(rule.registries, ","),
+					Registry: strings.Join(rule.Registries, ","),
 					Note:     "unregistered code (may be engine built-in or missing)",
 				}
 				if _, dup := seenMiss[u]; !dup {
@@ -390,7 +427,7 @@ func (idx *Index) extractTypedEdges(
 
 func isTrackedScriptAssetExt(ext string) bool {
 	switch strings.ToLower(ext) {
-	case ".apd", ".obj", ".act", ".atk", ".ani", ".equ", ".stk", ".skl", ".mob", ".npc", ".map", ".dgn", ".cre", ".ptl", ".lay", ".als", ".shp", ".etc", ".qst", ".chr", ".nut":
+	case ".apd", ".obj", ".act", ".atk", ".ani", ".equ", ".stk", ".skl", ".mob", ".npc", ".map", ".dgn", ".cre", ".ptl", ".lay", ".als", ".shp", ".etc", ".qst", ".chr", ".nut", ".aic", ".ai", ".key":
 		return true
 	}
 	return false

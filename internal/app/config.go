@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"pvfforge/internal/pvf"
+	"pvfforge/internal/pvfpkg"
 	"pvfforge/internal/workspace"
 )
 
@@ -26,8 +27,9 @@ type Config struct {
 	MCPPort           int          `json:"mcp_port,omitempty"`
 	MCPToken          string       `json:"mcp_token,omitempty"`
 	MCPReadOnly       bool         `json:"mcp_read_only,omitempty"`
-	MCPAllowedOrigins []string     `json:"mcp_allowed_origins,omitempty"`
-	AradGateURL       string       `json:"aradgate_url,omitempty"`
+	MCPAllowedOrigins []string              `json:"mcp_allowed_origins,omitempty"`
+	AradGateURL       string                `json:"aradgate_url,omitempty"`
+	PackageSources    []pvfpkg.SourceConfig `json:"package_sources,omitempty"`
 }
 
 // MCPSettings groups persisted HTTP MCP / REST API server settings.
@@ -153,4 +155,12 @@ func DefaultSessionDir(pvfPath string) (string, error) {
 		baseDir = filepath.Dir(abs)
 	}
 	return workspace.SessionDir(filepath.Join(baseDir, "pvfforge"), id)
+}
+
+func DefaultStoreCacheDir() string {
+	baseDir, err := os.UserCacheDir()
+	if err != nil || baseDir == "" {
+		baseDir = os.TempDir()
+	}
+	return filepath.Join(baseDir, "pvfforge", "store")
 }

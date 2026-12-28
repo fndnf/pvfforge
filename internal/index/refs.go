@@ -429,11 +429,24 @@ type DependencyGraph struct {
 	RegistryNotes []string `json:"registry_notes,omitempty"`
 }
 
+type DependencyOptions struct {
+	MaxDepth       int
+	FollowCodeRefs bool
+}
+
 func (idx *Index) ExtractDependencies(rootPath string, maxDepth int) DependencyGraph {
+	return idx.ExtractDependenciesMulti([]string{rootPath}, DependencyOptions{MaxDepth: maxDepth})
+}
+
+func (idx *Index) ExtractDependenciesMulti(rootPaths []string, opts DependencyOptions) DependencyGraph {
+	maxDepth := opts.MaxDepth
 	if maxDepth <= 0 {
 		maxDepth = 4
 	}
-	root := pvf.NormalizePath(rootPath)
+	var root string
+	if len(rootPaths) > 0 {
+		root = pvf.NormalizePath(rootPaths[0])
+	}
 	g := DependencyGraph{RootPath: root}
 
 	visited := make(map[string]bool)
@@ -446,8 +459,28 @@ func (idx *Index) ExtractDependencies(rootPath string, maxDepth int) DependencyG
 		path  string
 		depth int
 	}
-	queue := []queueItem{{path: root, depth: 0}}
+	queue := make([]queueItem, 0, len(rootPaths))
+	for _, rp := range rootPaths {
+		norm := pvf.NormalizePath(rp)
+		if norm != "" {
+			queue = append(queue, queueItem{path: norm, depth: 0})
+		}
+	}
 	st := idx.provider.StringTable()
+
+	resolveCode := func(code int32, regs []string) (string, bool) {
+		if code <= 0 {
+			return "", false
+		}
+		for _, k := range regs {
+			if reg, ok := idx.registries[k]; ok {
+				if p, found := reg.ByCode[code]; found {
+					return p, true
+				}
+			}
+		}
+		return "", false
+	}
 
 	for len(queue) > 0 {
 		cur := queue[0]
@@ -478,25 +511,73 @@ func (idx *Index) ExtractDependencies(rootPath string, maxDepth int) DependencyG
 			continue
 		}
 		dir := path.Dir(cur.path)
+		var secStack []string
+		currentLower := ""
+		secIntIdx := 0
+
 		for _, tok := range tokens {
-			if tok.Type != pvf.TokenString {
+			if tok.Type == pvf.TokenSection {
+				name, ok := st.Get(int(tok.Value))
+				if !ok {
+					continue
+				}
+				if strings.HasPrefix(name, "[/") {
+					open := "[" + name[2:]
+					for i := len(secStack) - 1; i >= 0; i-- {
+						if strings.EqualFold(secStack[i], open) {
+							secStack = secStack[:i]
+							break
+						}
+					}
+					if len(secStack) > 0 {
+						currentLower = strings.ToLower(secStack[len(secStack)-1])
+					} else {
+						currentLower = ""
+					}
+				} else {
+					secStack = append(secStack, name)
+					if len(secStack) > 16 {
+						secStack = secStack[len(secStack)-16:]
+					}
+					currentLower = strings.ToLower(name)
+				}
+				secIntIdx = 0
 				continue
 			}
-			s, ok := st.Get(int(tok.Value))
-			if !ok || s == "" {
+
+			if tok.Type == pvf.TokenString {
+				s, ok := st.Get(int(tok.Value))
+				if !ok || s == "" {
+					continue
+				}
+				norm := pvf.NormalizePath(s)
+				ext := strings.ToLower(path.Ext(norm))
+				switch ext {
+				case ".img", ".npk", ".dds", ".png", ".tga":
+					imgSet[norm] = struct{}{}
+				case ".ogg", ".wav", ".mp3":
+					sndSet[norm] = struct{}{}
+				case ".ani", ".atk", ".act", ".obj", ".apd", ".equ", ".stk", ".skl", ".mob", ".npc", ".nut", ".als", ".lay", ".ptl", ".chr", ".etc", ".shp", ".map", ".dgn", ".aic", ".ai", ".key", ".cre":
+					resolved := resolveRelativeOrRoot(idx.provider, dir, norm)
+					if !visited[resolved] {
+						queue = append(queue, queueItem{path: resolved, depth: cur.depth + 1})
+					}
+				}
 				continue
 			}
-			norm := pvf.NormalizePath(s)
-			ext := strings.ToLower(path.Ext(norm))
-			switch ext {
-			case ".img", ".npk", ".dds", ".png", ".tga":
-				imgSet[norm] = struct{}{}
-			case ".ogg", ".wav", ".mp3":
-				sndSet[norm] = struct{}{}
-			case ".ani", ".atk", ".act", ".obj", ".equ", ".stk", ".skl", ".mob", ".npc", ".nut", ".als", ".lay", ".ptl", ".chr", ".etc", ".shp", ".map", ".dgn":
-				resolved := resolveRelativeOrRoot(idx.provider, dir, norm)
-				if !visited[resolved] {
-					queue = append(queue, queueItem{path: resolved, depth: cur.depth + 1})
+
+			if opts.FollowCodeRefs && (tok.Type == pvf.TokenInt || tok.Type == pvf.TokenIntEx) {
+				rule, hasRule := MatchCodeRefRule(currentLower, cur.path)
+				if !hasRule {
+					continue
+				}
+				idxInSec := secIntIdx
+				secIntIdx++
+				if !CodeRefMatches(rule, idxInSec) {
+					continue
+				}
+				if target, ok := resolveCode(tok.Int32(), rule.Registries); ok && !visited[target] {
+					queue = append(queue, queueItem{path: target, depth: cur.depth + 1})
 				}
 			}
 		}
@@ -510,6 +591,15 @@ func (idx *Index) ExtractDependencies(rootPath string, maxDepth int) DependencyG
 	return g
 }
 
+var extSubdirs = map[string][]string{
+	".ai":  {"ai", "aai"},
+	".key": {"key"},
+	".ani": {"animation"},
+	".act": {"action"},
+	".atk": {"attackinfo"},
+	".ptl": {"particle"},
+}
+
 func resolveRelativeOrRoot(p FileProvider, dir, candidate string) string {
 	if p.Has(candidate) {
 		return candidate
@@ -518,6 +608,14 @@ func resolveRelativeOrRoot(p FileProvider, dir, candidate string) string {
 		joined := pvf.NormalizePath(dir + "/" + candidate)
 		if p.Has(joined) {
 			return joined
+		}
+		if subdirs := extSubdirs[strings.ToLower(path.Ext(candidate))]; len(subdirs) > 0 && !strings.Contains(candidate, "/") {
+			for _, sub := range subdirs {
+				subJoined := pvf.NormalizePath(dir + "/" + sub + "/" + candidate)
+				if p.Has(subJoined) {
+					return subJoined
+				}
+			}
 		}
 	}
 

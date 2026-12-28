@@ -13,6 +13,7 @@ import (
 	"pvfforge/internal/mcp/ops"
 	"pvfforge/internal/mcp/ops/opstest"
 	"pvfforge/internal/pvf"
+	"pvfforge/internal/pvfpkg"
 	"pvfforge/internal/slimming"
 	"pvfforge/internal/workspace"
 )
@@ -611,5 +612,63 @@ func TestRealCLI(t *testing.T) {
 	e.PVF, e.Session = out, filepath.Join(e.Dir, "session2")
 	if it := runJSON[ops.ItemResult](e, 0, "item", clone.Path); it.Summary.Name != "測試背心" || it.Summary.MinLevel != 33 || it.Summary.Code != clone.Code {
 		t.Errorf("reopened clone = %+v", it.Summary)
+	}
+}
+
+func TestPkgCommands(t *testing.T) {
+	e := newEnv(t)
+	repoDir := filepath.Join(e.Dir, "repo")
+	pkgPath := filepath.Join(repoDir, "sword.pvfpkg.zip")
+
+	expOut := e.ok("pkg", "export", "10001", "--out", pkgPath, "--id", "demo-sword", "--author", "cli-test")
+	wantContains(t, expOut, pkgPath, "10001")
+
+	ins := runJSON[pvfpkg.InspectSummary](e, 0, "pkg", "inspect", pkgPath)
+	if ins.Manifest.Author != "cli-test" || ins.EntryCount != 1 {
+		t.Fatalf("pkg inspect = %+v", ins)
+	}
+
+	dryOut := e.ok("pkg", "import", pkgPath, "--dry-run")
+	wantContains(t, dryOut, "Dry-run", "10001 ->")
+
+	imp := runJSON[workspace.ImportPackageResult](e, 0, "pkg", "import", pkgPath, "--code", "equipment:10001=77777")
+	if imp.OpID == "" || len(imp.Entries) != 1 || imp.Entries[0].NewCode != 77777 {
+		t.Fatalf("pkg import = %+v", imp)
+	}
+	e.ok("validate")
+	e.ok("rollback", "--op", imp.OpID)
+	wantContains(t, e.ok("status"), "clean")
+
+	// Build store index.json, manage sources, search, and install by package ID.
+	idxOut := e.ok("pkg", "index", repoDir, "--name", "本地源")
+	wantContains(t, idxOut, "index.json", "demo-sword")
+
+	cfgFile := filepath.Join(e.Dir, "cli-store-config.json")
+	e.ok("pkg", "source", "add", repoDir, "--name", "本地测试源", "--config", cfgFile)
+	wantContains(t, e.ok("pkg", "source", "list", "--config", cfgFile), "本地测试源")
+	wantContains(t, e.ok("pkg", "search", "demo-sword", "--config", cfgFile), "demo-sword")
+
+	inst := runJSON[workspace.ImportPackageResult](e, 0, "pkg", "install", "demo-sword", "--config", cfgFile)
+	if inst.OpID == "" || len(inst.Entries) != 1 || !inst.Entries[0].CodeRemapped {
+		t.Fatalf("pkg install = %+v", inst)
+	}
+	e.ok("pkg", "source", "remove", repoDir, "--config", cfgFile)
+	wantContains(t, e.ok("pkg", "source", "list", "--config", cfgFile), "no package sources")
+
+	// Loose folder scan -> pack -> import with --convert-zh!
+	looseDir := filepath.Join(e.Dir, "loose_pack")
+	if err := os.MkdirAll(filepath.Join(looseDir, "equipment", "weapon"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(looseDir, "equipment", "weapon", "cn_blade.equ"),
+		[]byte("[name]\r\n`战神之剑`\r\n[rarity]\r\n4\r\n[minimum level]\r\n55\r\n[equipment type]\r\n`[weapon]`\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wantContains(t, e.ok("pkg", "scan-loose", looseDir), "cn_blade.equ")
+	looseOut := filepath.Join(e.Dir, "loose_blade.pvfpkg.zip")
+	wantContains(t, e.ok("pkg", "pack-loose", looseDir, "--out", looseOut), looseOut)
+	zhImp := runJSON[workspace.ImportPackageResult](e, 0, "pkg", "import", looseOut, "--convert-zh")
+	if zhImp.ConvertedZHCount < 2 || zhImp.OpID == "" {
+		t.Fatalf("pkg import --convert-zh = %+v", zhImp)
 	}
 }

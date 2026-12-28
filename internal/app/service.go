@@ -14,6 +14,7 @@ import (
 	"pvfforge/internal/kb"
 	"pvfforge/internal/npk"
 	"pvfforge/internal/pvf"
+	"pvfforge/internal/pvfpkg"
 	"pvfforge/internal/workspace"
 )
 
@@ -54,6 +55,7 @@ type Service struct {
 	refArc  *pvf.Archive
 	kb      *kb.KB
 	packs   *npk.PackSet
+	store   *pvfpkg.Store
 }
 
 func New(cfg Config, cfgPath string) *Service {
@@ -462,4 +464,36 @@ func (s *Service) GetIconPNG(iconPath string, frameIndex int) ([]byte, npk.Frame
 		return nil, npk.FrameInfo{}, err
 	}
 	return ps.GetIconPNG(iconPath, frameIndex)
+}
+
+func (s *Service) Store() *pvfpkg.Store {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.store == nil {
+		s.store = pvfpkg.NewStore(DefaultStoreCacheDir())
+	}
+	return s.store
+}
+
+func (s *Service) SetStore(st *pvfpkg.Store) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.store = st
+}
+
+func (s *Service) PackageSources() []pvfpkg.SourceConfig {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]pvfpkg.SourceConfig, len(s.cfg.PackageSources))
+	copy(out, s.cfg.PackageSources)
+	return out
+}
+
+func (s *Service) SetPackageSources(sources []pvfpkg.SourceConfig) error {
+	s.mu.Lock()
+	cp := make([]pvfpkg.SourceConfig, len(sources))
+	copy(cp, sources)
+	s.cfg.PackageSources = cp
+	s.mu.Unlock()
+	return s.SaveConfig()
 }

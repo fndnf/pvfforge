@@ -21,6 +21,7 @@ import (
 	"pvfforge/internal/mcp/ops"
 	"pvfforge/internal/mcp/ops/opstest"
 	"pvfforge/internal/pvf"
+	"pvfforge/internal/pvfpkg"
 	"pvfforge/internal/slimming"
 	"pvfforge/internal/workspace"
 )
@@ -198,8 +199,8 @@ func TestInitialize(t *testing.T) {
 func TestToolList(t *testing.T) {
 	c := connect(t, app.Config{})
 	rawList := c.request("tools/list", args{}).Result
-	if len(rawList) > 40000 {
-		t.Errorf("core tools/list schema payload too large: %d bytes (budget 40000)", len(rawList))
+	if len(rawList) > 44000 {
+		t.Errorf("core tools/list schema payload too large: %d bytes (budget 44000)", len(rawList))
 	}
 	var list struct {
 		Tools []struct {
@@ -215,11 +216,12 @@ func TestToolList(t *testing.T) {
 	if err := json.Unmarshal(rawList, &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Tools) > 28 {
-		t.Errorf("core tool count = %d, exceeds core budget 28", len(list.Tools))
+	if len(list.Tools) > 31 {
+		t.Errorf("core tool count = %d, exceeds core budget 31", len(list.Tools))
 	}
 	writes := strings.Fields(`pvf_open pvf_ref_port pvf_stage_edit pvf_stage_patch_fields pvf_stage_patch_lst pvf_stage_delete
-		pvf_fork_asset pvf_create_item pvf_clone_item pvf_batch_edit pvf_rollback pvf_repack pvf_stage_slim pvf_export_client_slim`)
+		pvf_fork_asset pvf_create_item pvf_clone_item pvf_batch_edit pvf_rollback pvf_repack pvf_stage_slim pvf_export_client_slim
+		pvf_pkg_export pvf_pkg_import pvf_pkg_from_loose`)
 	var names []string
 	for _, tl := range list.Tools {
 		names = append(names, tl.Name)
@@ -244,7 +246,7 @@ func TestToolList(t *testing.T) {
 	wantCore := strings.Fields(`pvf_open pvf_info pvf_guide pvf_trace pvf_list_files pvf_read_file pvf_item_detail pvf_search
 		pvf_lookup_codes pvf_find_references pvf_tag_info pvf_stage_edit pvf_stage_patch_fields pvf_stage_patch_lst
 		pvf_stage_delete pvf_fork_asset pvf_create_item pvf_clone_item pvf_batch_edit pvf_status pvf_diff
-		pvf_validate pvf_rollback kb_search kb_show kb_nut_api pvf_read_icon`)
+		pvf_validate pvf_rollback kb_search kb_show kb_nut_api pvf_read_icon pvf_pkg_inspect pvf_pkg_export pvf_pkg_import pvf_pkg_from_loose`)
 	if !slices.Equal(names, wantCore) {
 		t.Errorf("core tools = %q\nwant %q", names, wantCore)
 	}
@@ -254,8 +256,8 @@ func TestToolList(t *testing.T) {
 	if err := json.Unmarshal(cRef.request("tools/list", args{}).Result, &refList); err != nil {
 		t.Fatal(err)
 	}
-	if len(refList.Tools) != len(wantCore)+2 || len(refList.Tools) > 30 {
-		t.Errorf("core+ref tool count = %d, want %d (<=30)", len(refList.Tools), len(wantCore)+2)
+	if len(refList.Tools) != len(wantCore)+2 || len(refList.Tools) > 33 {
+		t.Errorf("core+ref tool count = %d, want %d (<=33)", len(refList.Tools), len(wantCore)+2)
 	}
 
 	cRepack := connectOpts(t, app.Config{}, Options{AllowRepack: true})
@@ -962,5 +964,73 @@ func TestRealAgentWorkflow(t *testing.T) {
 	after, err := os.Stat(pvfPath)
 	if err != nil || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
 		t.Errorf("the source PVF was touched (%v)", err)
+	}
+}
+
+func TestPackageTools(t *testing.T) {
+	f := opstest.New(t)
+	c := connect(t, f.Config())
+
+	pkgPath := filepath.Join(f.Dir, "sword.pvfpkg.zip")
+	exp := call[workspace.ExportPackageResult](c, "pvf_pkg_export", args{
+		"items":    []any{opstest.Sword},
+		"out_path": pkgPath,
+		"author":   "tester",
+	})
+	if exp.OutPath != pkgPath || len(exp.Manifest.Entries) != 1 || exp.Manifest.Entries[0].Code != 10001 {
+		t.Fatalf("pvf_pkg_export = %+v", exp)
+	}
+
+	ins := call[pvfpkg.InspectSummary](c, "pvf_pkg_inspect", args{"package_path": pkgPath})
+	if ins.PVFFileCount != 1 || ins.EntryCount != 1 || ins.Manifest.Author != "tester" {
+		t.Fatalf("pvf_pkg_inspect = %+v", ins)
+	}
+
+	dry := call[workspace.ImportPackageResult](c, "pvf_pkg_import", args{
+		"package_path": pkgPath,
+		"dry_run":      true,
+	})
+	if !dry.DryRun || len(dry.Entries) != 1 || !dry.Entries[0].CodeRemapped || !dry.Entries[0].PathRemapped {
+		t.Fatalf("pvf_pkg_import dry_run = %+v", dry)
+	}
+
+	imp := call[workspace.ImportPackageResult](c, "pvf_pkg_import", args{
+		"package_path": pkgPath,
+	})
+	if imp.OpID == "" || len(imp.Entries) != 1 || !imp.Entries[0].CodeRemapped {
+		t.Fatalf("pvf_pkg_import = %+v", imp)
+	}
+	if v := call[workspace.ValidationReport](c, "pvf_validate", nil); !v.OK {
+		t.Fatalf("pvf_validate after import = %+v", v)
+	}
+	if s := call[workspace.WorkspaceStatus](c, "pvf_rollback", args{"op_id": imp.OpID}); !s.Clean {
+		t.Fatalf("expected clean after rollback, got %+v", s)
+	}
+
+	// Test package guide + loose folder scan -> pack -> import with auto_convert_zh!
+	g := call[ops.GuideResult](c, "pvf_guide", args{"task": "散装"})
+	if g.Task != "package" || !strings.Contains(g.Content, "pvf_pkg_from_loose") {
+		t.Fatalf("pvf_guide(散装) = %+v", g)
+	}
+	looseDir := filepath.Join(f.Dir, "loose_mod")
+	if err := os.MkdirAll(filepath.Join(looseDir, "equipment", "weapon"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(looseDir, "equipment", "weapon", "cn_sword.equ"),
+		[]byte("[name]\r\n`无影剑`\r\n[rarity]\r\n4\r\n[minimum level]\r\n55\r\n[equipment type]\r\n`[weapon]`\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scanned := call[ops.PkgFromLooseResult](c, "pvf_pkg_from_loose", args{"input_path": looseDir})
+	if scanned.Mode != "scan" || scanned.Scan == nil || len(scanned.Scan.PVFFiles) != 1 {
+		t.Fatalf("pvf_pkg_from_loose scan = %+v", scanned)
+	}
+	loosePkg := filepath.Join(f.Dir, "loose.pvfpkg.zip")
+	packed := call[ops.PkgFromLooseResult](c, "pvf_pkg_from_loose", args{"input_path": looseDir, "out_path": loosePkg})
+	if packed.Mode != "pack" || packed.Packed == nil || packed.Packed.OutPath != loosePkg {
+		t.Fatalf("pvf_pkg_from_loose pack = %+v", packed)
+	}
+	impZH := call[workspace.ImportPackageResult](c, "pvf_pkg_import", args{"package_path": loosePkg, "auto_convert_zh": true})
+	if impZH.ConvertedZHCount < 2 || impZH.OpID == "" {
+		t.Fatalf("pvf_pkg_import auto_convert_zh = %+v", impZH)
 	}
 }

@@ -13,11 +13,11 @@ func (a *App) topBar() {
 	ui.Row().Style(s.Width(s.Fill), s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Gap(16), s.Padding(0, 16),
 		s.Background(colBar)).Children(func() {
 		ui.Text("PvfForge").Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.NoWrap(true), s.NoShrink(true))
-		pages := ui.Segmented(a.page, "浏览编辑", "贴图动画", "双包对比", "体检瘦身", "变更打包", "知识库", "设置与 MCP")
+		pages := ui.Segmented(a.page, "浏览编辑", "贴图动画", "双包对比", "体检瘦身", "素材商店", "变更打包", "知识库", "设置")
 		pages.Label("页面")
 
 		for i, name := range map[int]string{
-			pageBrowse: "浏览与编辑", pageMedia: "贴图与动画", pageCompare: "双包对比与搬运", pageSlimming: "体检与瘦身", pageChanges: "变更与打包",
+			pageBrowse: "浏览与编辑", pageMedia: "贴图与动画", pageCompare: "双包对比与搬运", pageSlimming: "体检与瘦身", pageStore: "素材商店", pageChanges: "变更与打包", pageSettings: "设置与 MCP",
 		} {
 			pages.Choice(i).Label(name)
 		}

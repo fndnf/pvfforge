@@ -6,6 +6,7 @@ import (
 
 	"pvfforge/internal/mcp/ops"
 	"pvfforge/internal/pvf"
+	"pvfforge/internal/pvfpkg"
 	"pvfforge/internal/slimming"
 	"pvfforge/internal/workspace"
 )
@@ -46,6 +47,26 @@ var foreignSchemas = map[reflect.Type]schema{
 		"lst_path": prop("string", "Registry file, e.g. equipment/equipment.lst."),
 		"code":     prop("integer", "Numeric code."),
 	}, "lst_path", "code"),
+	reflect.TypeFor[pvfpkg.TextPatchSpec](): object(schema{
+		"path":    prop("string", "Target plain-text PVF path, e.g. sqr/loadstate.nut."),
+		"mode":    schema{"type": "string", "enum": []string{"append", "prepend"}, "description": "Insert position (default append)."},
+		"content": prop("string", "Text block to insert."),
+		"marker":  prop("string", "Optional marker tag."),
+		"note":    prop("string", "Patch note."),
+	}, "path", "content"),
+	reflect.TypeFor[pvfpkg.LooseFileOverride](): object(schema{
+		"source_path": prop("string", "Relative source path from scan."),
+		"target_path": prop("string", "Target PVF path."),
+		"skip":        prop("boolean", "Exclude this file."),
+	}, "source_path"),
+	reflect.TypeFor[pvfpkg.EntrySpec](): object(schema{
+		"registry": prop("string", "Registry key, e.g. equipment or stackable."),
+		"lst_path": prop("string", "Optional .lst path."),
+		"code":     prop("integer", "Original numeric code."),
+		"path":     prop("string", "Target PVF path."),
+		"name":     prop("string", "Optional item name."),
+		"category": prop("string", "Optional category."),
+	}, "registry", "code", "path"),
 }
 
 func init() {
