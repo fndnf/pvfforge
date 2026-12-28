@@ -76,8 +76,16 @@ func checkCategory(c string) (domain.Category, error) {
 	return cat, nil
 }
 
+// ErrNotFound matches (with errors.Is) every error about a path or code the archive does not have.
+var ErrNotFound = errors.New("not found")
+
+type notFoundError string
+
+func (e notFoundError) Error() string        { return string(e) }
+func (e notFoundError) Is(target error) bool { return target == ErrNotFound }
+
 func notFound(p, where string) error {
-	return fmt.Errorf("%q does not exist in the %s; use a file listing or search to find the exact path", p, where)
+	return notFoundError(fmt.Sprintf("%q does not exist in the %s; use a file listing or search to find the exact path", p, where))
 }
 
 type resolved struct {
@@ -131,7 +139,7 @@ func (p provider) resolve(ref ItemRef, registry, category string) (resolved, err
 		}
 	}
 	if len(matches) == 0 {
-		return resolved{}, fmt.Errorf("code %d is not registered to an existing file in the %s%s", code, p.name, filterHint(registry, category))
+		return resolved{}, notFoundError(fmt.Sprintf("code %d is not registered to an existing file in the %s%s", code, p.name, filterHint(registry, category)))
 	}
 	pick := 0
 	if len(matches) > 1 {

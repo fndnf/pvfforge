@@ -58,6 +58,9 @@ type Options struct {
 	Toolsets []string
 
 	AllowRepack bool
+
+	// ReadOnly removes every tool that stages, writes or opens anything.
+	ReadOnly bool
 }
 
 type Server struct {

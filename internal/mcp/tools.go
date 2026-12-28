@@ -178,7 +178,7 @@ func buildToolsFor(ses *ops.Session, opts Options) []*tool {
 	all := buildAllTools(opts.AllowRepack)
 	out := make([]*tool, 0, len(all))
 	for _, t := range all {
-		if enabled[t.toolset] {
+		if enabled[t.toolset] && (!opts.ReadOnly || t.Annotations.ReadOnly) {
 			out = append(out, t)
 		}
 	}

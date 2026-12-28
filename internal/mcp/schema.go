@@ -62,6 +62,16 @@ func init() {
 	}, "section")
 }
 
+// InputSchema returns the JSON schema of a request type of package ops.
+func InputSchema(t reflect.Type) map[string]any { return schemaOf(t) }
+
+// DecodeInput decodes a JSON object into req, a pointer to a request type of package ops,
+// rejecting unknown and missing fields as a tool call does.
+func DecodeInput(raw []byte, req any) error {
+	required, _ := schemaOf(reflect.TypeOf(req))["required"].([]string)
+	return decodeArgs(raw, required, req)
+}
+
 func schemaOf(t reflect.Type) schema {
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()

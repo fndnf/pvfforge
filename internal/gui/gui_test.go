@@ -3,6 +3,8 @@ package gui
 import (
 	"errors"
 	"image/png"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -499,6 +501,80 @@ func TestSettingsAndEmbeddedMCP(t *testing.T) {
 	}
 	h.click("停止 MCP 服务")
 	h.wants("启动 MCP 服务")
+}
+
+func TestEmbeddedAPI(t *testing.T) {
+	h := start(t, false)
+	t.Cleanup(func() { h.a.stopMCP() })
+	h.click("羊毛背心")
+	h.click("设置与 MCP")
+	h.a.mcp.portText.Set("27892")
+	h.click("启动 MCP 服务")
+
+	copied := ""
+	h.a.copyText = func(text string) error { copied = text; return nil }
+	h.click("REST / pvfUtility")
+	h.click("复制 curl 示例")
+	for _, want := range []string{"/api/v1/search?", "/api/v1/icon?", "/api/v1/openapi.json", "/Api/PvfUtiltiy/getVersion"} {
+		if !strings.Contains(copied, "http://127.0.0.1:27892"+want) {
+			t.Errorf("curl example lacks %s:\n%s", want, copied)
+		}
+	}
+	h.click("复制 Python 示例")
+	if !strings.Contains(copied, `BASE = "http://127.0.0.1:27892"`) {
+		t.Errorf("python example:\n%s", copied)
+	}
+
+	// The window has to keep running while a request waits for it.
+	request := func(method, target, body string) string {
+		t.Helper()
+		done := make(chan string, 1)
+		go func() {
+			req, _ := http.NewRequest(method, "http://127.0.0.1:27892"+target, strings.NewReader(body))
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				done <- err.Error()
+				return
+			}
+			defer resp.Body.Close()
+			data, _ := io.ReadAll(resp.Body)
+			done <- string(data)
+		}()
+		deadline := time.After(20 * time.Second)
+		for {
+			select {
+			case got := <-done:
+				h.settle()
+				return got
+			case <-deadline:
+				t.Fatalf("%s %s: no answer", method, target)
+			case <-time.After(time.Millisecond):
+				h.Frame()
+			}
+		}
+	}
+	expect := func(method, target, body, want string) {
+		t.Helper()
+		if got := request(method, target, body); !strings.Contains(got, want) {
+			t.Errorf("%s %s = %.300s, want %s", method, target, got, want)
+		}
+	}
+	expect("GET", "/health", "", "rest_api")
+	expect("GET", "/Api/PvfUtiltiy/GetActiveDocumentFilePath", "", `"Data":"`+fx.Coat+`"`)
+	expect("GET", "/Api/PvfUtiltiy/GetTreeSelectedFiles", "", `"Data":["`+fx.Coat+`"]`)
+	h.wants("GET /Api/PvfUtiltiy/GetActiveDocumentFilePath")
+
+	expect("POST", "/api/v1/stage/edit", `{"path":"sqr/api_test.nut","text":"local x = 1;"}`, `"ok":true`)
+	if h.a.info.Peek().StagingClean {
+		t.Error("the window did not notice the edit")
+	}
+	expect("GET", "/Api/PvfUtiltiy/goToTreeListNode?filePath=sqr/api_test.nut", "", `"IsError":false`)
+	if b := &h.a.browse; h.a.page.Peek() != pageBrowse || b.mode.Peek() != modeTree || b.selNode.Peek() != "sqr/" || b.cur.Peek().path != fx.Coat {
+		t.Errorf("page %d, mode %d, node %q, document %s", h.a.page.Peek(), b.mode.Peek(), b.selNode.Peek(), b.cur.Peek().path)
+	}
+	expect("GET", "/Api/PvfUtiltiy/goToTreeListNode?openTextDocument=1&filePath=sqr/api_test.nut", "", `"IsError":false`)
+	expect("GET", "/Api/PvfUtiltiy/GetTreeListFocusedFilePath", "", `"Data":"sqr/api_test.nut"`)
+	expect("GET", "/Api/PvfUtiltiy/SaveAsPvfFile?filePath=/x.pvf", "", `"IsError":true`)
 }
 
 func TestSwitchPVFGuardsDrafts(t *testing.T) {

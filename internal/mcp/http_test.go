@@ -200,3 +200,108 @@ func TestHTTPMCPStreamableSSEAndCORS(t *testing.T) {
 		t.Fatalf("wildcard origin status=%d acao=%q", res.StatusCode, res.Header.Get("Access-Control-Allow-Origin"))
 	}
 }
+
+func TestHTTPExtraHandler(t *testing.T) {
+	ses := ops.NewSession(opstest.New(t).Config(), "")
+	defer ses.Close()
+	hs := NewHTTPServerWithOptions(NewServer(ses, Options{ReadOnly: true, AllowRepack: true}), HTTPOptions{
+		Host: "localhost",
+		ExtraHandler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte("extra " + r.URL.Path))
+		}),
+	})
+	for _, tool := range hs.srv.tools {
+		if IsMutatingTool(tool.Name) {
+			t.Errorf("read-only server offers %s", tool.Name)
+		}
+	}
+	if len(hs.srv.tools) == 0 || hs.BaseURL() != "" {
+		t.Errorf("%d tools, BaseURL %q", len(hs.srv.tools), hs.BaseURL())
+	}
+	if err := hs.Start(0); err != nil {
+		t.Fatal(err)
+	}
+	defer hs.Stop()
+
+	do := func(method, path, host string, header ...string) (*http.Response, string) {
+		t.Helper()
+		req, err := http.NewRequest(method, hs.BaseURL()+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = host
+		for i := 0; i < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var buf bytes.Buffer
+		_, _ = buf.ReadFrom(resp.Body)
+		return resp, buf.String()
+	}
+	for _, p := range []string{"/api/v1/x", "/Api/PvfUtiltiy/getVersion", "/API/"} {
+		if _, body := do("GET", p, ""); body != "extra "+p {
+			t.Errorf("%s = %q", p, body)
+		}
+	}
+	if resp, _ := do("GET", "/api/v1/x", "evil.example"); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("rebound host: %d", resp.StatusCode)
+	}
+	if resp, _ := do("GET", "/api/v1/x", "", "Origin", "https://evil.example"); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("foreign origin: %d", resp.StatusCode)
+	}
+	resp, _ := do("OPTIONS", "/Api/v1/x", "", "Origin", "http://localhost:5173")
+	if h := resp.Header.Get("Access-Control-Allow-Headers"); resp.StatusCode != 204 || !strings.Contains(h, "Authorization") || !strings.Contains(h, "X-API-Key") {
+		t.Errorf("preflight: %d %q", resp.StatusCode, h)
+	}
+	_, body := do("GET", "/health", "")
+	for _, want := range []string{`"rest_api":"/api/v1/"`, `"openapi":"/api/v1/openapi.json"`, `"pvfutility_api":"/Api/PvfUtiltiy/"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/health has no %s: %s", want, body)
+		}
+	}
+}
+
+func TestHTTPToken(t *testing.T) {
+	ses := ops.NewSession(opstest.New(t).Config(), "")
+	defer ses.Close()
+	hs := NewHTTPServerWithOptions(NewServer(ses, Options{}), HTTPOptions{Host: "0.0.0.0", Token: "tok"})
+	if err := hs.Start(0); err != nil {
+		t.Fatal(err)
+	}
+	defer hs.Stop()
+	if !strings.HasPrefix(hs.BaseURL(), "http://127.0.0.1:") {
+		t.Errorf("BaseURL = %q", hs.BaseURL())
+	}
+	for _, tc := range []struct {
+		path, name, value string
+		want              int
+	}{
+		{"/health", "", "", 200},
+		{"/mcp", "", "", 401},
+		{"/mcp", "Authorization", "Bearer nope", 401},
+		{"/mcp", "Authorization", "Bearer tok", 200},
+		{"/mcp", "X-API-Key", "tok", 200},
+	} {
+		req, _ := http.NewRequest("GET", hs.BaseURL()+tc.path, nil)
+		if tc.name != "" {
+			req.Header.Set(tc.name, tc.value)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != tc.want {
+			t.Errorf("%s with %s %q: %d, want %d", tc.path, tc.name, tc.value, resp.StatusCode, tc.want)
+		}
+	}
+	for host, want := range map[string]bool{"127.0.0.1": true, "localhost": true, "::1": true, "[::1]": true, "0.0.0.0": false, "::": false, "10.0.0.1": false, "": false} {
+		if IsLoopbackHost(host) != want {
+			t.Errorf("IsLoopbackHost(%q) = %v", host, !want)
+		}
+	}
+}

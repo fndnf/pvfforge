@@ -429,6 +429,7 @@ func init() {
 		{name: "slim client", short: "Find missing and unused client images, and export a slimmed copy or patch", setup: setupSlimClient},
 
 		{name: "icon export", args: "(--item <path-or-code> | --img <img-path> --frame <n>) --out <out.png>", short: "Save a client icon as PNG", setup: setupIconExport},
+		{name: "serve", short: "Serve the REST API, the pvfUtility-compatible API and MCP over HTTP", ref: true, setup: setupServe},
 		{name: "mcp", short: "Serve the Model Context Protocol on stdin/stdout", ref: true, setup: func(fs *flag.FlagSet) func(*env, []string) error {
 			allowRepack := fs.Bool("allow-repack", false, "Expose MCP-safe pvf_repack tool (writes to a new file only, never force or replace_original)")
 			toolsets := fs.String("toolsets", "", "Comma-separated optional toolsets to enable: core,ref,client,all (default: core + ref if reference PVF is configured)")

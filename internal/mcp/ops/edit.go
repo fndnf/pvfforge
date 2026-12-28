@@ -3,6 +3,7 @@ package ops
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,6 +65,24 @@ type EditRequest struct {
 func (s *Session) Edit(req EditRequest) (*StageResult, error) {
 	return s.stage(req.Path, func(ws *workspace.Workspace) error {
 		return ws.StageScriptTextGuarded(req.Path, scriptNewlines(req.Text), req.Note, workspace.GuardOptions{Strict: s.StrictGuards, Ack: req.Ack})
+	})
+}
+
+// EditBatch stages several whole files as one operation: either all of them or none.
+func (s *Session) EditBatch(files []workspace.TextFile, note, ack string) error {
+	files = slices.Clone(files)
+	for i := range files {
+		files[i].Text = scriptNewlines(files[i].Text)
+	}
+	return s.mutate(func(ws *workspace.Workspace) error {
+		return ws.StageScriptTextBatchGuarded(files, note, workspace.GuardOptions{Strict: s.StrictGuards, Ack: ack})
+	})
+}
+
+// DeleteBatch stages the deletion of several files as one operation: either all of them or none.
+func (s *Session) DeleteBatch(paths []string, note, ack string) error {
+	return s.mutate(func(ws *workspace.Workspace) error {
+		return ws.StageDeleteBatchGuarded(paths, note, workspace.GuardOptions{Strict: s.StrictGuards, Ack: ack})
 	})
 }
 

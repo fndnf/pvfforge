@@ -48,6 +48,31 @@ func (w *Workspace) StageScriptTextGuarded(path string, text string, note string
 	return err
 }
 
+type TextFile struct {
+	Path string
+	Text string
+}
+
+func (w *Workspace) StageScriptTextBatchGuarded(files []TextFile, note string, guard GuardOptions) error {
+	w.opMu.Lock()
+	defer w.opMu.Unlock()
+	tx := w.begin()
+	tx.guardStrict, tx.guardAck = guard.Strict, guard.Ack
+	for _, f := range files {
+		norm, err := w.checkPath(f.Path)
+		if err != nil {
+			return err
+		}
+		data, err := tx.encodeText(norm, f.Text)
+		if err != nil {
+			return err
+		}
+		tx.put(norm, data)
+	}
+	_, err := tx.commit(opStageText, note, "")
+	return err
+}
+
 func (w *Workspace) StageDelete(path string, note string) error {
 	return w.StageDeleteBatchGuarded([]string{path}, note, GuardOptions{})
 }

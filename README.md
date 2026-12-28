@@ -141,6 +141,12 @@ make test
 }
 ```
 
+脚本、网页与 pvfUtility 插件可以使用同一端口上的 [HTTP API](docs/api.md)。无界面时用 `serve` 启动：
+
+```bash
+pvfforge serve --pvf /path/to/Script.pvf
+```
+
 查看全部 CLI 子命令：
 
 ```bash
@@ -165,6 +171,7 @@ pvfforge/
 │   ├── slimming/          # PVF 自身与客户端贴图体检/瘦身分析与导出引擎
 │   ├── kb/                # 内置 + 外部 SQLite FTS5 知识库、字段词典与 Nut API 检索引擎
 │   ├── app/               # 统一配置与会话服务层
+│   ├── api/               # REST API（OpenAPI 3.1）与 pvfUtility 兼容接口
 │   ├── cli/               # 命令行接口（支持 --json 输出）
 │   ├── mcp/               # 标准 MCP Server（Stdio + Streamable HTTP）及共享业务操作
 │   ├── presenter/         # GUI 展示模型、汉化目录树与 Tooltip 视图组装
@@ -178,6 +185,7 @@ pvfforge/
 
 ## 更多文档
 
+- [外部 HTTP API](docs/api.md) — REST API、pvfUtility 兼容接口与 `pvfforge serve`
 - [内置知识库维护说明](docs/kb.md) — 如何更新 `kb/` 纯文本源码并重新编译内置索引
 - [测试数据与环境变量说明](docs/testing.md) — 如何挂载本地 `Script.pvf` / `ImagePacks2` 跑完整集成回归测试
 

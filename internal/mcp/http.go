@@ -3,6 +3,8 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,8 +38,22 @@ func IsMutatingTool(name string) bool {
 	return false
 }
 
+const (
+	corsMethods = "GET, POST, DELETE, OPTIONS"
+	corsHeaders = "Content-Type, Accept, Authorization, X-API-Key, Mcp-Session-Id, MCP-Protocol-Version"
+)
+
 type HTTPOptions struct {
 	AllowedOrigins []string
+
+	// Host is the address to listen on, 127.0.0.1 by default.
+	Host string
+
+	// Token, if set, is required for everything but /health and the paths of ExtraHandler, which checks its own.
+	Token string
+
+	// ExtraHandler serves /api/, in any letter case, behind the same CORS rules.
+	ExtraHandler http.Handler
 }
 
 type HTTPServer struct {
@@ -48,6 +65,9 @@ type HTTPServer struct {
 	listener       net.Listener
 	addr           string
 	allowedOrigins []string
+	host           string
+	token          string
+	extra          http.Handler
 }
 
 func NewHTTPServer(srv *Server) *HTTPServer {
@@ -55,9 +75,22 @@ func NewHTTPServer(srv *Server) *HTTPServer {
 }
 
 func NewHTTPServerWithOptions(srv *Server, opts HTTPOptions) *HTTPServer {
-	h := &HTTPServer{srv: srv}
+	h := &HTTPServer{srv: srv, host: strings.Trim(strings.TrimSpace(opts.Host), "[]"), token: opts.Token, extra: opts.ExtraHandler}
+	if h.host == "" {
+		h.host = "127.0.0.1"
+	}
 	h.SetAllowedOrigins(opts.AllowedOrigins)
 	return h
+}
+
+// CallMutex is held during every tool call; another handler using the same session must hold it too.
+func (h *HTTPServer) CallMutex() *sync.Mutex { return &h.callMu }
+
+// SetExtraHandler replaces HTTPOptions.ExtraHandler, for handlers that need CallMutex. Call it before Start.
+func (h *HTTPServer) SetExtraHandler(extra http.Handler) {
+	h.mu.Lock()
+	h.extra = extra
+	h.mu.Unlock()
 }
 
 func (h *HTTPServer) SetAllowedOrigins(origins []string) {
@@ -84,7 +117,7 @@ func (h *HTTPServer) Start(port int) error {
 	if h.httpSrv != nil {
 		return nil
 	}
-	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	addr := net.JoinHostPort(h.host, strconv.Itoa(port))
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", addr, err)
@@ -129,13 +162,69 @@ func (h *HTTPServer) Running() bool {
 	return h.httpSrv != nil
 }
 
-func (h *HTTPServer) Endpoint() string {
+// BaseURL returns the URL this machine reaches the server at, without a trailing slash, or "" if it is stopped.
+func (h *HTTPServer) BaseURL() string {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.addr == "" {
+	addr := h.addr
+	h.mu.Unlock()
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
 		return ""
 	}
-	return "http://" + h.addr + "/mcp"
+	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port)
+}
+
+func (h *HTTPServer) Endpoint() string {
+	base := h.BaseURL()
+	if base == "" {
+		return ""
+	}
+	return base + "/mcp"
+}
+
+// Authorized reports whether r carries token as a bearer token or in X-API-Key. An empty token admits everyone.
+func Authorized(r *http.Request, token string) bool {
+	if token == "" {
+		return true
+	}
+	want := sha256.Sum256([]byte(token))
+	match := func(got string) bool {
+		sum := sha256.Sum256([]byte(strings.TrimSpace(got)))
+		return subtle.ConstantTimeCompare(sum[:], want[:]) == 1
+	}
+	scheme, bearer, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	return strings.EqualFold(scheme, "Bearer") && match(bearer) || match(r.Header.Get("X-API-Key"))
+}
+
+// IsLoopbackHost reports whether only this machine can reach a server listening on host.
+func IsLoopbackHost(host string) bool {
+	host = strings.Trim(strings.TrimSpace(host), "[]")
+	ip := net.ParseIP(host)
+	return strings.EqualFold(host, "localhost") || ip != nil && ip.IsLoopback()
+}
+
+// rebound reports whether a browser reached the loopback server through a foreign DNS name. Same-origin GETs
+// have no Origin header, so without this check DNS rebinding would let a website use the API.
+func (h *HTTPServer) rebound(r *http.Request) bool {
+	h.mu.Lock()
+	running := h.addr != ""
+	h.mu.Unlock()
+	if !running || h.token != "" || !IsLoopbackHost(h.host) {
+		return false
+	}
+	host := r.Host
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+	host = strings.Trim(host, "[]")
+	return net.ParseIP(host) == nil && !strings.EqualFold(host, "localhost")
+}
+
+func isAPIPath(p string) bool {
+	return len(p) >= len("/api/") && strings.EqualFold(p[:len("/api/")], "/api/")
 }
 
 func (h *HTTPServer) Handler() http.Handler {
@@ -152,12 +241,31 @@ func (h *HTTPServer) Handler() http.Handler {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Add("Vary", "Origin")
 			}
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version")
+			w.Header().Set("Access-Control-Allow-Methods", corsMethods)
+			w.Header().Set("Access-Control-Allow-Headers", corsHeaders)
 			w.Header().Set("Access-Control-Expose-Headers", "Mcp-Session-Id")
 		} else if r.Method == http.MethodOptions {
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version")
+			w.Header().Set("Access-Control-Allow-Methods", corsMethods)
+			w.Header().Set("Access-Control-Allow-Headers", corsHeaders)
+		}
+
+		h.mu.Lock()
+		extra := h.extra
+		h.mu.Unlock()
+		if r.Method != http.MethodOptions {
+			if extra != nil && isAPIPath(r.URL.Path) {
+				if h.rebound(r) {
+					http.Error(w, "host not allowed", http.StatusForbidden)
+					return
+				}
+				extra.ServeHTTP(w, r)
+				return
+			}
+			if r.URL.Path != "/health" && !Authorized(r, h.token) {
+				w.Header().Set("WWW-Authenticate", "Bearer")
+				http.Error(w, "missing or invalid API token", http.StatusUnauthorized)
+				return
+			}
 		}
 
 		switch r.Method {
@@ -177,15 +285,21 @@ func (h *HTTPServer) Handler() http.Handler {
 				http.Error(w, "SSE stream not supported", http.StatusMethodNotAllowed)
 				return
 			}
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			info := map[string]any{
 				"name":      "pvfforge",
 				"version":   h.srv.version,
 				"transport": "streamable-http",
 				"endpoint":  "/mcp",
 				"sse":       false,
 				"tools":     len(h.srv.tools),
-			})
+			}
+			if extra != nil {
+				info["rest_api"] = "/api/v1/"
+				info["openapi"] = "/api/v1/openapi.json"
+				info["pvfutility_api"] = "/Api/PvfUtiltiy/"
+			}
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			_ = json.NewEncoder(w).Encode(info)
 			return
 
 		case http.MethodPost:

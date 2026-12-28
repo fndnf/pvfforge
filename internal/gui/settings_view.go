@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"pvfforge/internal/api"
 	"pvfforge/internal/app"
 	"pvfforge/internal/mcp"
 	"pvfforge/internal/mcp/ops"
@@ -46,6 +47,16 @@ func (m *mcpState) init(cfg app.Config) {
 	m.logs = ui.NewSignalFunc[[]mcp.CallLog](nil, nil)
 }
 
+func (m *mcpState) log(entry mcp.CallLog) {
+	m.logs.Update(func(cur []mcp.CallLog) []mcp.CallLog {
+		out := append([]mcp.CallLog{entry}, cur...)
+		if len(out) > 100 {
+			out = out[:100]
+		}
+		return out
+	})
+}
+
 func (a *App) startMCP() {
 	m := &a.mcp
 	if m.server != nil && m.server.Running() {
@@ -65,13 +76,7 @@ func (a *App) startMCP() {
 				return
 			}
 			a.c.Post(func() {
-				m.logs.Update(func(cur []mcp.CallLog) []mcp.CallLog {
-					out := append([]mcp.CallLog{entry}, cur...)
-					if len(out) > 100 {
-						out = out[:100]
-					}
-					return out
-				})
+				m.log(entry)
 				if entry.OK && mcp.IsMutatingTool(entry.Tool) {
 					a.onExternalMCPMutation(entry.Tool)
 				}
@@ -80,6 +85,9 @@ func (a *App) startMCP() {
 	})
 	origins := app.ParseAllowedOrigins(m.originsText.Peek())
 	hs := mcp.NewHTTPServerWithOptions(srv, mcp.HTTPOptions{AllowedOrigins: origins})
+	hs.SetExtraHandler(api.Handler(api.Options{
+		Session: ses, Version: app.Version, CallMu: hs.CallMutex(), OnCall: a.logAPICall, UIBridge: apiBridge{a},
+	}))
 	if err := hs.Start(port); err != nil {
 		a.fail("启动内置 MCP 服务失败", err)
 		return
@@ -233,6 +241,28 @@ func (a *App) mcpStdioClaudeCmd() string {
 	return strings.Join(parts, " ")
 }
 
+// snippet is a tab with two ready-to-copy texts.
+type snippet struct{ button, name, title, text string }
+
+func (a *App) snippets(tab int) [2]snippet {
+	switch tab {
+	case 0:
+		return [2]snippet{
+			{"一键复制 JSON 配置", " HTTP MCP JSON 配置", "", a.mcpHTTPJSON()},
+			{"复制 Claude Code 命令", " Claude Code HTTP 接入命令", "Claude Code： ", a.mcpHTTPClaudeCmd()},
+		}
+	case 1:
+		return [2]snippet{
+			{"一键复制 JSON 配置", " Stdio MCP JSON 配置", "", a.mcpStdioJSON()},
+			{"复制 Claude Code 命令", " Claude Code Stdio 接入命令", "Claude Code： ", a.mcpStdioClaudeCmd()},
+		}
+	}
+	return [2]snippet{
+		{"复制 curl 示例", " curl 示例", "", a.apiCurlExample()},
+		{"复制 Python 示例", " Python 示例", "Python：\n", a.apiPythonExample()},
+	}
+}
+
 func (a *App) settingsView() {
 	m := &a.mcp
 	card := s.Of(
@@ -361,7 +391,7 @@ func (a *App) settingsView() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12), s.Wrap(true)).Children(func() {
 					ui.Column().Style(s.Gap(2)).Children(func() {
 						ui.Text("内置 MCP 服务（AI Agent 接入）").Style(s.FontSize(16), s.FontWeight(s.Semibold))
-						ui.Text("开启后，Claude Code / T3 Code / Cursor 等 Agent 直接操作当前打开的同一个 PVF 与暂存区，改动实时同步到桌面界面。").Style(stSmall)
+						ui.Text("Agent 直接操作当前打开的 PVF 与暂存区，改动实时同步到界面。同一端口还提供 REST API 与 pvfUtility 兼容接口。").Style(stSmall)
 					})
 					ui.Show(m.running, func() {
 						ui.Button("停止 MCP 服务").OnClick(a.stopMCP)
@@ -411,51 +441,37 @@ func (a *App) settingsView() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12), s.Wrap(true)).Children(func() {
-					ui.Segmented(m.snippet, "HTTP 实时模式（推荐）", "Stdio 独立进程模式").Label("MCP 接入方式")
+					ui.Segmented(m.snippet, "HTTP 实时模式（推荐）", "Stdio 独立进程模式", "REST / pvfUtility").Label("接入方式")
 					ui.Row().Style(s.Gap(8)).Children(func() {
-						ui.Button("一键复制 JSON 配置").OnClick(func() {
-							if m.snippet.Peek() == 0 {
-								a.copySnippet(" HTTP MCP JSON 配置", a.mcpHTTPJSON())
-							} else {
-								a.copySnippet(" Stdio MCP JSON 配置", a.mcpStdioJSON())
-							}
-						})
-						ui.Button("复制 Claude Code 命令").OnClick(func() {
-							if m.snippet.Peek() == 0 {
-								a.copySnippet(" Claude Code HTTP 接入命令", a.mcpHTTPClaudeCmd())
-							} else {
-								a.copySnippet(" Claude Code Stdio 接入命令", a.mcpStdioClaudeCmd())
-							}
-						})
+						for i := range 2 {
+							ui.Button(func() string { return a.snippets(m.snippet.Get())[i].button }).OnClick(func() {
+								sn := a.snippets(m.snippet.Peek())[i]
+								a.copySnippet(sn.name, sn.text)
+							})
+						}
 					})
 				})
 
 				ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Radius(6), s.Background(colCard),
 					s.BorderWidth(1), s.BorderColor(colCardLine), s.Gap(8)).Children(func() {
+					ui.Text(func() string { return a.snippets(m.snippet.Get())[0].text }).
+						Style(stMono, s.FontSize(12), s.LineHeight(1.55), s.Width(s.Fill)).Selectable()
 					ui.Text(func() string {
-						if m.snippet.Get() == 0 {
-							return a.mcpHTTPJSON()
-						}
-						return a.mcpStdioJSON()
-					}).Style(stMono, s.FontSize(12), s.LineHeight(1.55), s.Width(s.Fill)).Selectable()
-					ui.Text(func() string {
-						if m.snippet.Get() == 0 {
-							return "Claude Code： " + a.mcpHTTPClaudeCmd()
-						}
-						return "Claude Code： " + a.mcpStdioClaudeCmd()
+						sn := a.snippets(m.snippet.Get())[1]
+						return sn.title + sn.text
 					}).Style(stSmall, stMono, s.Width(s.Fill)).Selectable()
 				})
 			})
 
 			ui.Column().Style(card).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-					ui.Text("最近 Agent 调用记录").Style(s.FontSize(15), s.FontWeight(s.Semibold))
+					ui.Text("最近 Agent / API 调用记录").Style(s.FontSize(15), s.FontWeight(s.Semibold))
 					ui.Button("清空记录").OnClick(func() { m.logs.Set(nil) }).Disabled(func() bool { return len(m.logs.Get()) == 0 })
 				})
 				ui.Dynamic(func() {
 					entries := m.logs.Get()
 					if len(entries) == 0 {
-						ui.Text("尚无调用记录。启动内置 MCP 服务并接入 Agent 后，每次工具调用会实时显示在这里。").Style(stSmall)
+						ui.Text("尚无调用记录。启动内置 MCP 服务后，每次 Agent 工具调用与 API 请求会实时显示在这里。").Style(stSmall)
 						return
 					}
 					ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
