@@ -51,6 +51,7 @@ func Run(f Flags) error {
 	mygo.App.SetName("PvfForge")
 	mygo.App.SetLanguages("zh-Hans")
 	mygo.App.WhenReady(func() {
+		_ = mygo.App.Dock.SetIcon(appIconMacPNG)
 		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 			{Role: mygo.RoleAppMenu}, {Role: mygo.RoleEditMenu}, {Role: mygo.RoleWindowMenu},
 		}))
@@ -62,6 +63,7 @@ func Run(f Flags) error {
 			Title: "PvfForge", Width: 1360, Height: 860, MinWidth: 1040, MinHeight: 640,
 			BackgroundColor: "#0D0F14", StateKey: "main", Content: ui.View(a.View),
 		})
+		_ = win.SetIcon(appIconCompactPNG)
 		leave := false
 		win.OnClose(func(e *mygo.CloseEvent) {
 			if leave {

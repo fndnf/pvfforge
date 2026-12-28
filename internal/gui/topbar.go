@@ -12,7 +12,12 @@ import (
 func (a *App) topBar() {
 	ui.Row().Style(s.Width(s.Fill), s.Height(52), s.NoShrink(true), s.Align(s.Center), s.Gap(16), s.Padding(0, 16),
 		s.Background(colBar)).Children(func() {
-		ui.Text("PvfForge").Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.NoWrap(true), s.NoShrink(true))
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
+			if bmp := appIconBitmap(); bmp != nil {
+				ui.Image(bmp).Fit(ui.Contain).Style(s.Width(24), s.Height(24), s.NoShrink(true))
+			}
+			ui.Text("PvfForge").Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.NoWrap(true), s.NoShrink(true))
+		})
 		pages := ui.Segmented(a.page, "浏览编辑", "贴图动画", "双包对比", "体检瘦身", "素材商店", "变更打包", "知识库", "设置")
 		pages.Label("页面")
 
