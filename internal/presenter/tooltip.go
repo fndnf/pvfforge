@@ -9,12 +9,14 @@ import (
 	"strings"
 
 	"pvfforge/internal/domain"
+	"pvfforge/internal/pvf"
 	"pvfforge/internal/workspace"
 )
 
 const (
 	KindString    = "string"
 	KindInt       = "int"
+	KindFloat     = "float"
 	KindIntPair   = "int_pair"
 	KindRarity    = "rarity"
 	KindMultiline = "multiline"
@@ -38,13 +40,16 @@ type EditableField struct {
 	Color        string `json:"color,omitempty"`
 	Group        string `json:"group"`
 
-	Unit    string `json:"unit,omitempty"`
-	Scale   int    `json:"scale,omitempty"`
-	Hint    string `json:"hint,omitempty"`
-	Present bool   `json:"present"`
+	Unit     string `json:"unit,omitempty"`
+	Scale    int    `json:"scale,omitempty"`
+	RatioPct bool   `json:"ratio_pct,omitempty"`
+	Negate   bool   `json:"negate,omitempty"`
+	Hint     string `json:"hint,omitempty"`
+	Present  bool   `json:"present"`
 
-	Occurrence int     `json:"occurrence,omitempty"`
-	Extra      []int32 `json:"extra,omitempty"`
+	Occurrence  int       `json:"occurrence,omitempty"`
+	Extra       []int32   `json:"extra,omitempty"`
+	ExtraFloats []float32 `json:"extra_floats,omitempty"`
 
 	Newline string `json:"-"`
 }
@@ -89,12 +94,13 @@ type TooltipView struct {
 	IconPath        string          `json:"icon_path,omitempty"`
 	IconIndex       int             `json:"icon_index"`
 
-	EditableFields []EditableField     `json:"editable_fields"`
-	SkillBonuses   []SkillBonusView    `json:"skill_bonuses,omitempty"`
-	PackageItems   []domain.PackageRow `json:"package_items,omitempty"`
-	SetName        string              `json:"set_name,omitempty"`
-	Set            *domain.SetInfo     `json:"set,omitempty"`
-	BasicExplain   string              `json:"basic_explain,omitempty"`
+	EditableFields []EditableField      `json:"editable_fields"`
+	SkillBonuses   []SkillBonusView     `json:"skill_bonuses,omitempty"`
+	PackageItems   []domain.PackageRow  `json:"package_items,omitempty"`
+	SetName        string               `json:"set_name,omitempty"`
+	Set            *domain.SetInfo      `json:"set,omitempty"`
+	Effects        *domain.EffectBundle `json:"effects,omitempty"`
+	BasicExplain   string               `json:"basic_explain,omitempty"`
 	DetailExplain  string              `json:"detail_explain,omitempty"`
 	FlavorText     string              `json:"flavor_text,omitempty"`
 	InfoRows       []domain.InfoRow    `json:"info_rows,omitempty"`
@@ -120,79 +126,43 @@ func (v TooltipView) Fields(group string) []EditableField {
 	return out
 }
 
-type statSpec struct {
-	section string
-	label   string
-	group   string
-	pair    bool
-	scale   int
-	unit    string
-	color   string
-}
-
 const (
-	hintPair  = "第 1 个数为上限，第 2 个数为下限（均为 PVF 原始值）"
-	hintTenth = "PVF 以 0.1% 为单位存储：30 即 +3.0%；也可以直接输入 3.0%"
+	hintPair     = "第 1 个数为上限，第 2 个数为下限（均为 PVF 原始值）"
+	hintTenth    = "PVF 以 0.1% 为单位存储：30 即 +3.0%；也可以直接输入 3.0%"
+	hintNegate   = "PVF 中负值表示增加命中率：-2 即 +2%；也可以直接输入 +2%"
+	hintRatioPct = "PVF 以小数倍率存储：0.15 即 +15%；也可以直接输入 15%"
 )
 
-var statSpecs = []statSpec{
-	{section: "[equipment physical attack]", label: "物理攻击力", group: GroupBase, pair: true},
-	{section: "[equipment magical attack]", label: "魔法攻击力", group: GroupBase, pair: true},
-	{section: "[separate attack]", label: "独立攻击力", group: GroupBase, pair: true},
-	{section: "[equipment physical defense]", label: "物理防御力", group: GroupBase, pair: true},
-	{section: "[equipment magical defense]", label: "魔法防御力", group: GroupBase, pair: true},
-	{section: "[physical attack]", label: "力量", group: GroupBase},
-	{section: "[magical attack]", label: "智力", group: GroupBase},
-	{section: "[physical defense]", label: "体力", group: GroupBase},
-	{section: "[magical defense]", label: "精神", group: GroupBase},
-	{section: "[anti evil]", label: "抗魔值", group: GroupBase, color: "#FF6666"},
-
-	{section: "[HP MAX]", label: "HP 最大值", group: GroupExtra},
-	{section: "[MP MAX]", label: "MP 最大值", group: GroupExtra},
-	{section: "[attack speed]", label: "攻击速度", group: GroupExtra, scale: 10, unit: "%"},
-	{section: "[cast speed]", label: "施放速度", group: GroupExtra, scale: 10, unit: "%"},
-	{section: "[move speed]", label: "移动速度", group: GroupExtra, scale: 10, unit: "%"},
-	{section: "[physical critical hit]", label: "物理暴击率", group: GroupExtra, unit: "%"},
-	{section: "[magical critical hit]", label: "魔法暴击率", group: GroupExtra, unit: "%"},
-	{section: "[all elemental attack]", label: "所有属性强化", group: GroupExtra, color: "#FFCC66"},
-	{section: "[fire attack]", label: "火属性强化", group: GroupExtra, color: "#FF7755"},
-	{section: "[water attack]", label: "冰属性强化", group: GroupExtra, color: "#66CCFF"},
-	{section: "[light attack]", label: "光属性强化", group: GroupExtra, color: "#FFEE66"},
-	{section: "[dark attack]", label: "暗属性强化", group: GroupExtra, color: "#CC88FF"},
-	{section: "[all elemental resistance]", label: "所有属性抗性", group: GroupExtra},
-	{section: "[fire resistance]", label: "火属性抗性", group: GroupExtra},
-	{section: "[water resistance]", label: "冰属性抗性", group: GroupExtra},
-	{section: "[light resistance]", label: "光属性抗性", group: GroupExtra},
-	{section: "[dark resistance]", label: "暗属性抗性", group: GroupExtra},
-	{section: "[all activestatus resistance]", label: "所有异常状态抗性", group: GroupExtra},
-	{section: "[stuck]", label: "命中率", group: GroupExtra, scale: 10, unit: "%"},
-	{section: "[stuck resistance]", label: "回避率", group: GroupExtra, scale: 10, unit: "%"},
-	{section: "[hit recovery]", label: "硬直", group: GroupExtra},
-	{section: "[jump power]", label: "跳跃力", group: GroupExtra},
-	{section: "[HP regen speed]", label: "每分钟恢复 HP", group: GroupExtra},
-	{section: "[MP regen speed]", label: "每分钟恢复 MP", group: GroupExtra},
-	{section: "[inventory limit]", label: "负重上限", group: GroupExtra, unit: "g"},
-	{section: "[room list move speed rate]", label: "城镇移动速度", group: GroupExtra, scale: 10, unit: "%"},
+func statSpecOf(section string) (domain.StatSpec, bool) {
+	return domain.LookupStatSpec(section)
 }
 
-func statSpecOf(section string) (statSpec, bool) {
-	for _, sp := range statSpecs {
-		if sp.section == section {
-			return sp, true
-		}
+func editableStatField(sp domain.StatSpec) EditableField {
+	group := GroupExtra
+	if sp.Base {
+		group = GroupBase
 	}
-	return statSpec{}, false
-}
-
-func (sp statSpec) field() EditableField {
+	scale := 0
+	if sp.Div10 {
+		scale = 10
+	}
 	f := EditableField{
-		Key: sp.section, Section: sp.section, Label: sp.label, Kind: KindInt,
-		Color: sp.color, Group: sp.group, Unit: sp.unit, Scale: sp.scale,
+		Key: sp.Section, Section: sp.Section, Label: sp.Label, Kind: KindInt,
+		Color: sp.Color, Group: group, Unit: sp.Unit, Scale: scale,
+		RatioPct: sp.Mul100, Negate: sp.Negate,
 	}
-	if sp.pair {
+	switch {
+	case sp.Range2:
 		f.Kind, f.Hint = KindIntPair, hintPair
+	case sp.FloatVal:
+		f.Kind = KindFloat
 	}
-	if sp.scale == 10 {
+	switch {
+	case sp.Mul100:
+		f.Hint = hintRatioPct
+	case sp.Negate:
+		f.Hint = hintNegate
+	case sp.Div10:
 		f.Hint = hintTenth
 	}
 	return f
@@ -209,6 +179,7 @@ func BuildTooltipView(detail domain.ItemDetail) TooltipView {
 		Durability: detail.Durability, CoolTime: detail.CoolTime,
 		IconPath: sum.IconPath, IconIndex: sum.IconIndex,
 		PackageItems: slices.Clone(detail.PackageItems), SetName: detail.SetName, Set: detail.SetInfo,
+		Effects: detail.Effects,
 		BasicExplain: detail.BasicExplain, DetailExplain: detail.DetailExplain, FlavorText: detail.FlavorText,
 		InfoRows: slices.Clone(detail.InfoRows), Dialogs: slices.Clone(detail.Dialogs),
 	}
@@ -287,8 +258,16 @@ func BuildTooltipView(detail domain.ItemDetail) TooltipView {
 			DisplayValue: shownText(detail.QuestSpeech), Value: detail.QuestSpeech, Color: "#F2D388", Present: present["[quest speech]"],
 		})
 	}
-	add(EditableField{Section: "[basic explain]", Label: "基本说明", Kind: KindMultiline, Group: GroupExplain,
-		DisplayValue: shownText(detail.BasicExplain), Value: detail.BasicExplain, Color: "#8FD3FF"})
+	hasBasicExplain := present["[basic explain]"]
+	hasExplain := present["[explain]"]
+	if hasBasicExplain || !hasExplain {
+		add(EditableField{Section: "[basic explain]", Label: "基本说明", Kind: KindMultiline, Group: GroupExplain,
+			DisplayValue: shownText(detail.BasicExplain), Value: detail.BasicExplain, Color: "#8FD3FF"})
+	}
+	if hasExplain {
+		add(EditableField{Section: "[explain]", Label: "说明", Kind: KindMultiline, Group: GroupExplain,
+			DisplayValue: shownText(detail.Explain), Value: detail.Explain, Color: "#8FD3FF"})
+	}
 	add(EditableField{Section: "[flavor text]", Label: "背景描述", Kind: KindMultiline, Group: GroupExplain,
 		DisplayValue: shownText(detail.FlavorText), Value: detail.FlavorText, Color: "#9A9385"})
 	return v
@@ -301,9 +280,9 @@ func shownText(s string) string {
 func statField(st domain.StatField, nth, total int) EditableField {
 	sp, known := statSpecOf(st.Section)
 	if !known {
-		sp = statSpec{section: st.Section, label: st.Label, group: GroupExtra, color: st.Color}
+		sp = domain.StatSpec{Section: st.Section, Label: st.Label, Color: st.Color}
 	}
-	f := sp.field()
+	f := editableStatField(sp)
 	f.Present, f.DisplayValue = true, st.Value
 	if total > 1 {
 		f.Occurrence = nth
@@ -311,24 +290,39 @@ func statField(st domain.StatField, nth, total int) EditableField {
 			f.Key = fmt.Sprintf("%s#%d", st.Section, nth)
 		}
 	}
-	if len(st.RawNums) > 0 {
+	if len(st.RawFloats) > 0 {
+		f.Kind = KindFloat
+		f.Value = pvf.FormatFloat(st.RawFloats[0])
+		if len(st.RawFloats) > 1 {
+			f.ExtraFloats = slices.Clone(st.RawFloats[1:])
+		}
+	} else if len(st.RawNums) > 0 {
 		f.Value = strconv.Itoa(st.RawNums[0])
 		rest := st.RawNums[1:]
 		if f.Kind == KindIntPair && len(rest) > 0 {
 			f.Value2 = strconv.Itoa(rest[0])
 			rest = rest[1:]
 		}
-		for _, n := range rest {
-			f.Extra = append(f.Extra, int32(n))
+		if f.Kind == KindFloat {
+			for _, n := range rest {
+				f.ExtraFloats = append(f.ExtraFloats, float32(n))
+			}
+		} else {
+			for _, n := range rest {
+				f.Extra = append(f.Extra, int32(n))
+			}
 		}
 	}
 	return f
 }
 
 func AddableEquipmentStats() []EditableField {
-	out := make([]EditableField, 0, len(statSpecs))
-	for _, sp := range statSpecs {
-		out = append(out, sp.field())
+	specs := domain.KnownStatSpecs()
+	out := make([]EditableField, 0, len(specs))
+	for _, sp := range specs {
+		if sp.Equipment {
+			out = append(out, editableStatField(sp))
+		}
 	}
 	return out
 }
@@ -350,7 +344,7 @@ func RarityOptions() []domain.RarityInfo {
 }
 
 func BuildFieldPatch(field EditableField, newVal1, newVal2 string) (workspace.FieldPatch, error) {
-	p := workspace.FieldPatch{Section: field.Section}
+	p := workspace.FieldPatch{Section: field.Section, TopLevelOnly: true}
 	if field.Section == "" {
 		return p, errors.New("该字段没有对应的 PVF 标签")
 	}
@@ -379,6 +373,13 @@ func BuildFieldPatch(field EditableField, newVal1, newVal2 string) (workspace.Fi
 			return p, fmt.Errorf("%s不能换行", field.Label)
 		}
 		p.Strings = []string{text}
+		return p, nil
+	case KindFloat:
+		v1, err := field.parseFloat(newVal1)
+		if err != nil {
+			return p, err
+		}
+		p.Floats = append([]float32{v1}, field.ExtraFloats...)
 		return p, nil
 	case KindInt, KindRarity, KindIntPair:
 		v1, err := field.parseInt(newVal1)
@@ -415,16 +416,54 @@ func (f EditableField) parseInt(s string) (int32, error) {
 		return int32(n), nil
 	}
 	if f.Unit != "" {
-		shown := strings.TrimSpace(strings.TrimSuffix(t, f.Unit))
-		scale := float64(max(f.Scale, 1))
-		if x, err := strconv.ParseFloat(shown, 64); err == nil {
-			raw := x * scale
-			if r := math.Round(raw); math.Abs(raw-r) < 1e-6 && r >= math.MinInt32 && r <= math.MaxInt32 {
-				return int32(r), nil
+		hasUnit := strings.HasSuffix(t, f.Unit)
+		if !f.Negate || hasUnit {
+			shown := strings.TrimSpace(strings.TrimSuffix(t, f.Unit))
+			scale := float64(max(f.Scale, 1))
+			if x, err := strconv.ParseFloat(shown, 64); err == nil {
+				raw := x * scale
+				if f.Negate {
+					raw = -raw
+				}
+				if r := math.Round(raw); math.Abs(raw-r) < 1e-6 && r >= math.MinInt32 && r <= math.MaxInt32 {
+					return int32(r), nil
+				}
 			}
 		}
 	}
 	return 0, fmt.Errorf("%s需要填写整数，%q 无效", f.Label, s)
+}
+
+func (f EditableField) parseFloat(s string) (float32, error) {
+	t := strings.TrimPrefix(strings.ReplaceAll(strings.TrimSpace(s), ",", ""), "+")
+	if t == "" {
+		return 0, fmt.Errorf("请填写%s的数值", f.Label)
+	}
+	hasUnit := f.Unit != "" && strings.HasSuffix(t, f.Unit)
+	if hasUnit {
+		t = strings.TrimSpace(strings.TrimSuffix(t, f.Unit))
+	}
+	x, err := strconv.ParseFloat(t, 64)
+	if err != nil || math.IsNaN(x) || math.IsInf(x, 0) {
+		return 0, fmt.Errorf("%s需要填写数值，%q 无效", f.Label, s)
+	}
+	if hasUnit {
+		if f.RatioPct {
+			x /= 100.0
+		} else if f.Scale > 0 {
+			x *= float64(f.Scale)
+		}
+		if f.Negate {
+			x = -x
+		}
+	}
+	if math.Abs(x) > math.MaxFloat32 {
+		return 0, fmt.Errorf("%s数值超出范围：%q", f.Label, s)
+	}
+	if x == 0 {
+		x = 0
+	}
+	return float32(x), nil
 }
 
 func equipTypeLabel(tag string) string {
@@ -456,6 +495,76 @@ func JobLabel(tag string) string {
 		return l
 	}
 	return strings.Trim(tag, "[]")
+}
+
+type SkillDataGroup struct {
+	Job       string
+	JobLabel  string
+	SkillID   int
+	SkillName string
+	SkillPath string
+	Rows      []domain.SkillDataMod
+}
+
+func GroupSkillDataMods(mods []domain.SkillDataMod) []SkillDataGroup {
+	if len(mods) == 0 {
+		return nil
+	}
+	type key struct {
+		job string
+		id  int
+	}
+	idxByKey := make(map[key]int, len(mods))
+	var groups []SkillDataGroup
+	for _, m := range mods {
+		k := key{job: strings.ToLower(strings.TrimSpace(m.Job)), id: m.SkillID}
+		if idx, ok := idxByKey[k]; ok {
+			groups[idx].Rows = append(groups[idx].Rows, m)
+			if groups[idx].SkillName == "" && m.SkillName != "" {
+				groups[idx].SkillName = m.SkillName
+			}
+			if groups[idx].SkillPath == "" && m.SkillPath != "" {
+				groups[idx].SkillPath = m.SkillPath
+			}
+			continue
+		}
+		idxByKey[k] = len(groups)
+		groups = append(groups, SkillDataGroup{
+			Job:       m.Job,
+			JobLabel:  JobLabel(m.Job),
+			SkillID:   m.SkillID,
+			SkillName: m.SkillName,
+			SkillPath: m.SkillPath,
+			Rows:      []domain.SkillDataMod{m},
+		})
+	}
+	return groups
+}
+
+func EffectsSummary(eff *domain.EffectBundle) string {
+	if eff == nil || eff.Empty() {
+		return ""
+	}
+	var parts []string
+	if n := len(eff.Triggers); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d 条触发", n))
+	}
+	if n := len(eff.SkillDataMods); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d 项技能修正", n))
+	}
+	if n := len(eff.AllSkillItems); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d 项全技能", n))
+	}
+	if eff.HasPVP() {
+		parts = append(parts, "决斗场另有定义")
+	}
+	if len(parts) == 0 && len(eff.RawEffects) > 0 {
+		parts = append(parts, fmt.Sprintf("%d 项扩展特效", len(eff.RawEffects)))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "脚本特效：" + strings.Join(parts, " · ")
 }
 
 func groupDigits(n int) string {

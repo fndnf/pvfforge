@@ -78,8 +78,9 @@ func init() {
 		"values":     array(foreignSchemas[reflect.TypeFor[workspace.PatchValue]()], "Use instead of the above when types interleave, e.g. [skill levelup]. Each entry sets exactly one of string, int or float."),
 		"closed":     prop("boolean", "Write a closing [/section] tag. Existing closing tags are always kept."),
 		"occurrence": prop("integer", "1-based occurrence index when a section repeats."),
-		"duplicates": schema{"type": "string", "enum": []string{"last", "collapse"}, "description": "Required when patching a repeated section without occurrence: collapse merges duplicates into one effective section (recommended for [need material]/[price]); last edits only the final occurrence."},
-		"delete":     prop("boolean", "Remove the section (with duplicates:\"collapse\" removes all occurrences)."),
+		"duplicates":     schema{"type": "string", "enum": []string{"last", "collapse"}, "description": "Required when patching a repeated section without occurrence: collapse merges duplicates into one effective section (recommended for [need material]/[price]); last edits only the final occurrence."},
+		"delete":         prop("boolean", "Remove the section (with duplicates:\"collapse\" removes all occurrences)."),
+		"top_level_only": prop("boolean", "Only match top-level sections; never fall back to nested blocks like [pvp] or [if]."),
 	}, "section")
 }
 

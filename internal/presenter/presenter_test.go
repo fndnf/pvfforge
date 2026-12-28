@@ -127,7 +127,7 @@ func TestRepeatedStatFields(t *testing.T) {
 	}
 	patch, err := BuildFieldPatch(fs[1], "7", "")
 	must(t, err)
-	if want := (workspace.FieldPatch{Section: "[physical attack]", Ints: []int32{7, 9}, Occurrence: 2}); !reflect.DeepEqual(patch, want) {
+	if want := (workspace.FieldPatch{Section: "[physical attack]", Ints: []int32{7, 9}, Occurrence: 2, TopLevelOnly: true}); !reflect.DeepEqual(patch, want) {
 		t.Errorf("patch = %+v, want %+v", patch, want)
 	}
 }
@@ -171,6 +171,15 @@ func TestBuildFieldPatch(t *testing.T) {
 		{f: stats["[attack speed]"], a: "+3.5%", want: workspace.FieldPatch{Ints: []int32{35}}},
 		{f: stats["[attack speed]"], a: "3.55%", err: "整数"},
 		{f: stats["[physical critical hit]"], a: "3%", want: workspace.FieldPatch{Ints: []int32{3}}},
+		{f: stats["[stuck]"], a: "-2", want: workspace.FieldPatch{Ints: []int32{-2}}},
+		{f: stats["[stuck]"], a: "+2%", want: workspace.FieldPatch{Ints: []int32{-2}}},
+		{f: stats["[stuck]"], a: "3%", want: workspace.FieldPatch{Ints: []int32{-3}}},
+		{f: stats["[stuck]"], a: "-1%", want: workspace.FieldPatch{Ints: []int32{1}}},
+		{f: stats["[stuck]"], a: "2.0", err: "整数"},
+		{f: stats["[room list move speed rate]"], a: "0.15", want: workspace.FieldPatch{Floats: []float32{0.15}}},
+		{f: stats["[room list move speed rate]"], a: "+15%", want: workspace.FieldPatch{Floats: []float32{0.15}}},
+		{f: stats["[room list move speed rate]"], a: "-7.5%", want: workspace.FieldPatch{Floats: []float32{-0.075}}},
+		{f: stats["[room list move speed rate]"], a: "abc", err: "数值"},
 		{f: stats["[HP MAX]"], a: "1,200", want: workspace.FieldPatch{Ints: []int32{1200}}},
 		{f: stats["[HP MAX]"], a: "-50", want: workspace.FieldPatch{Ints: []int32{-50}}},
 		{f: stats["[HP MAX]"], a: "", err: "请填写"},
@@ -186,6 +195,7 @@ func TestBuildFieldPatch(t *testing.T) {
 			continue
 		}
 		c.want.Section = c.f.Section
+		c.want.TopLevelOnly = true
 		if err != nil || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s %q/%q = %+v, %v; want %+v", c.f.Section, c.a, c.b, got, err, c.want)
 		}
@@ -534,4 +544,153 @@ func TestConcurrentUse(t *testing.T) {
 		}
 	})
 	wg.Wait()
+}
+
+func TestExplainAndStatFormattingRoundTrip(t *testing.T) {
+	p := open(t, false)
+	titlePath := "equipment/character/common/title/apostle.equ"
+	script := "#PVF_File\r\n" +
+		"[name]\r\n`使徒的后裔`\r\n" +
+		"[explain]\r\n`攻擊時，有1%%的機率增加力量。\r\n附加7%%的傷害`\r\n" +
+		"[rarity]\r\n2\r\n" +
+		"[equipment type]\r\n`[title name]`\r\n" +
+		"[stuck]\r\n-2\r\n" +
+		"[stuck resistance]\r\n15\r\n" +
+		"[room list move speed rate]\r\n0.15\r\n"
+	v, err := p.SaveScriptText(titlePath, script)
+	must(t, err)
+	tip := v.Tooltip
+
+	ex := field(t, v, "[explain]")
+	if !ex.Present || ex.DisplayValue != "攻擊時，有1%的機率增加力量。\n附加7%的傷害" {
+		t.Fatalf("[explain] field = %+v", ex)
+	}
+	if _, hasBasic := tip.Field("[basic explain]"); hasBasic {
+		t.Errorf("should not show missing [basic explain] when [explain] is present")
+	}
+
+	stuck := field(t, v, "[stuck]")
+	if stuck.DisplayValue != "+2%" || stuck.Value != "-2" || !stuck.Negate {
+		t.Errorf("[stuck] field = %+v", stuck)
+	}
+	evade := field(t, v, "[stuck resistance]")
+	if evade.DisplayValue != "+1.5%" || evade.Value != "15" {
+		t.Errorf("[stuck resistance] field = %+v", evade)
+	}
+	town := field(t, v, "[room list move speed rate]")
+	if town.Kind != KindFloat || town.DisplayValue != "+15%" || town.Value != "0.15" || !town.RatioPct {
+		t.Errorf("[room list move speed rate] field = %+v", town)
+	}
+
+	v, err = p.ApplyTooltipFieldEdit(titlePath, ex, "新说明 5%%", "")
+	must(t, err)
+	if got := field(t, v, "[explain]"); got.DisplayValue != "新说明 5%" || strings.Contains(v.Text, "[basic explain]") {
+		t.Errorf("edited [explain] = %+v\n%s", got, v.Text)
+	}
+
+	v, err = p.ApplyTooltipFieldEdit(titlePath, field(t, v, "[stuck]"), "+3%", "")
+	must(t, err)
+	if got := field(t, v, "[stuck]"); got.DisplayValue != "+3%" || got.Value != "-3" {
+		t.Errorf("edited [stuck] = %+v", got)
+	}
+
+	v, err = p.ApplyTooltipFieldEdit(titlePath, field(t, v, "[room list move speed rate]"), "20%", "")
+	must(t, err)
+	if got := field(t, v, "[room list move speed rate]"); got.DisplayValue != "+20%" || got.Value != "0.2" {
+		t.Errorf("edited town move speed = %+v", got)
+	}
+}
+
+func TestTooltipAddStatDoesNotCorruptPVPAndHydratesEffects(t *testing.T) {
+	p := open(t, true)
+	must(t, p.RefreshIndex())
+	equPath := "equipment/weapon/pvp_effects.equ"
+	script := "#PVF_File\r\n" +
+		"[name]\r\n`决斗场测试剑`\r\n" +
+		"[rarity]\r\n4\r\n" +
+		"[equipment type]\r\n`[weapon]`\r\n" +
+		"[skill data up]\r\n`[swordman]`\r\n47\t`[dungeon type]`\r\n`[static]`\r\n1\t`+`\r\n20\t[/skill data up]\r\n" +
+		"[pvp]\r\n[attack speed]\r\n20\r\n[/pvp]\r\n"
+	v, err := p.SaveScriptText(equPath, script)
+	must(t, err)
+
+	// Verify skill name hydration & summary.
+	if v.Tooltip.Effects == nil || len(v.Tooltip.Effects.SkillDataMods) != 1 {
+		t.Fatalf("effects = %+v", v.Tooltip.Effects)
+	}
+	groups := GroupSkillDataMods(v.Tooltip.Effects.SkillDataMods)
+	if len(groups) != 1 || groups[0].SkillName != "里·鬼剑术" {
+		t.Errorf("hydrated skill group = %+v", groups)
+	}
+	if sum := EffectsSummary(v.Tooltip.Effects); !strings.Contains(sum, "1 项技能修正") || !strings.Contains(sum, "决斗场另有定义") {
+		t.Errorf("summary = %q", sum)
+	}
+
+	// Adding top-level [attack speed] via MissingStats must NOT touch [pvp]'s [attack speed].
+	idx := slices.IndexFunc(MissingStats(*v.Tooltip), func(f EditableField) bool { return f.Section == "[attack speed]" })
+	if idx < 0 {
+		t.Fatal("[attack speed] should be addable when only present inside [pvp]")
+	}
+	v, err = p.ApplyTooltipFieldEdit(equPath, MissingStats(*v.Tooltip)[idx], "+8.0%", "")
+	must(t, err)
+	if got := field(t, v, "[attack speed]"); got.DisplayValue != "+8.0%" || got.Value != "80" {
+		t.Errorf("top-level [attack speed] = %+v", got)
+	}
+	if !strings.Contains(v.Text, "[pvp]\r\n\r\n[attack speed]\r\n20\t\r\n[/pvp]") {
+		t.Errorf("[pvp] [attack speed] was overwritten!\n%s", v.Text)
+	}
+}
+
+func TestP2EffectContextHydrationAndSharedRefCount(t *testing.T) {
+	p := open(t, true)
+
+	// Stage a skill with [level property], an .apd, an .aic, and two .equ referencing the same .apd.
+	_, err := p.SaveScriptText("skill/swordman/w.skl", "#PVF_File\r\n"+
+		"[name]\r\n`里·鬼剑术`\r\n"+
+		"[level property]\r\n1\t99\t`物理攻击力 : <int>%%\r\n大成功率 : <float1>%%`\r\n-1\t0\t1.0\t2\t2\t0.1\r\n[/level property]\r\n")
+	must(t, err)
+	_, err = p.SaveScriptText("appendage/appendage.lst", "#PVF_File\r\n803\t`buff/test_buff.apd`\r\n")
+	must(t, err)
+	_, err = p.SaveScriptText("appendage/buff/test_buff.apd", "#PVF_File\r\n[type]\r\n`change status`\r\n[duration]\r\n5000\r\n")
+	must(t, err)
+	_, err = p.SaveScriptText("aicharacter/aicharacter.lst", "#PVF_File\r\n410\t`swordman/aganzo.aic`\r\n")
+	must(t, err)
+	_, err = p.SaveScriptText("aicharacter/swordman/aganzo.aic", "#PVF_File\r\n[minimum info]\r\n`阿甘左`\r\n0\t1\r\n")
+	must(t, err)
+
+	equA := "equipment/weapon/context_a.equ"
+	equB := "equipment/weapon/context_b.equ"
+	_, err = p.SaveScriptText(equB, "#PVF_File\r\n[name]\r\n`引用者B`\r\n[if]\r\n[attack success]\r\n1\r\n[/if]\r\n[then]\r\n[target]\r\n`myself`\r\n-1\r\n[appendage]\r\n803\r\n[/then]\r\n")
+	must(t, err)
+	_, err = p.SaveScriptText(equA, "#PVF_File\r\n"+
+		"[name]\r\n`上下文测试剑`\r\n"+
+		"[skill data up]\r\n`[swordman]`\r\n47\t`[all]`\r\n`[static]`\r\n2\t`+`\r\n5\t[/skill data up]\r\n"+
+		"[if]\r\n[attack success]\r\n1\r\n[/if]\r\n"+
+		"[then]\r\n[target]\r\n`myself`\r\n-1\r\n"+
+		"[appendage]\r\n803\r\n"+
+		"[summon apc]\r\n410\t-1\t1\r\n"+
+		"[/then]\r\n")
+	must(t, err)
+
+	must(t, p.RefreshIndex())
+	v := load(t, p, equA)
+	eff := v.Tooltip.Effects
+	if eff == nil || len(eff.SkillDataMods) != 1 {
+		t.Fatalf("effects = %+v", eff)
+	}
+	mod := eff.SkillDataMods[0]
+	if mod.SkillName != "里·鬼剑术" || mod.SkillPath != "skill/swordman/w.skl" || mod.ColHint != "大成功率" || !strings.Contains(mod.Text, "大成功率") {
+		t.Errorf("hydrated skill mod = %+v", mod)
+	}
+	if len(eff.Triggers) != 1 || len(eff.Triggers[0].Branches) != 1 || len(eff.Triggers[0].Branches[0].Actions) != 2 {
+		t.Fatalf("triggers = %+v", eff.Triggers)
+	}
+	apdAct := eff.Triggers[0].Branches[0].Actions[0]
+	if apdAct.RefPath != "appendage/buff/test_buff.apd" || apdAct.RefNote != "change status · 5秒" || apdAct.RefCount != 2 {
+		t.Errorf("hydrated apd action = %+v", apdAct)
+	}
+	apcAct := eff.Triggers[0].Branches[0].Actions[1]
+	if apcAct.RefPath != "aicharacter/swordman/aganzo.aic" || apcAct.RefName != "阿甘左" || apcAct.Text != "召唤人偶 [阿甘左] (#410)" {
+		t.Errorf("hydrated apc action = %+v", apcAct)
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -30,10 +31,11 @@ type doc struct {
 	errs    *ui.Signal[[]pvf.CompileError]
 	saveErr *ui.Signal[string]
 
-	card   cardState
-	refs   refsState
-	editor *docEditor
-	ani    *docAniPlayer
+	card      cardState
+	refs      refsState
+	editor    *docEditor
+	ani       *docAniPlayer
+	stopFlash func()
 }
 
 type refsState struct {
@@ -302,6 +304,34 @@ func (a *App) jump(path string) {
 	if path != "" {
 		a.choose(path)
 	}
+}
+
+func (a *App) jumpToCodeSpan(d *doc, span domain.LineSpan) {
+	if d == nil || span.StartLine <= 0 {
+		return
+	}
+	if d.buf.Modified() {
+		a.c.Toast("代码视图有未保存的修改，请先保存或还原后再定位行号")
+		return
+	}
+	a.browse.tab.Set(tabCode)
+	a.c.Post(func() {
+		maxLine := max(d.buf.LineCount()-1, 0)
+		first := min(max(span.StartLine-1, 0), maxLine)
+		last := min(max(span.EndLine-1, first), maxLine)
+		d.st.GoTo(editor.Pos{Line: first})
+		d.st.LineBackgrounds = []editor.LineBackground{{
+			First: first, Last: last, Color: s.Palette.Accent.Alpha(0.16),
+		}}
+		d.st.Refresh()
+		if d.stopFlash != nil {
+			d.stopFlash()
+		}
+		d.stopFlash = a.c.After(2500*time.Millisecond, func() {
+			d.st.LineBackgrounds = nil
+			d.st.Refresh()
+		})
+	})
 }
 
 func (a *App) goBack() {

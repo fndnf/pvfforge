@@ -2,7 +2,9 @@ package domain
 
 import (
 	"fmt"
+	"math"
 	"path"
+	"strconv"
 	"strings"
 
 	"pvfforge/internal/pvf"
@@ -188,57 +190,89 @@ func ExtractSummary(base ItemSummary, raw []byte, st *pvf.StringTable, sv *pvf.S
 	return base
 }
 
-type statSpec struct {
-	section string
-	label   string
-	base    bool
-	unit    string
-	div10   bool
-	range2  bool
-	color   string
+// StatSpec describes a known equipment/item stat tag and how its raw PVF value
+// is scaled and presented. Shared across domain extraction, effect parsing, and
+// presenter tooltip editing so display and round-trip rules never drift.
+type StatSpec struct {
+	Section   string
+	Label     string
+	Base      bool
+	Equipment bool // selectable in equipment "+ 新增属性" menu
+	Unit      string
+	Div10     bool
+	Mul100    bool
+	Negate    bool
+	FloatVal  bool
+	Range2    bool
+	Color     string
 }
 
-var knownStatSpecs = []statSpec{
+var knownStatSpecs = []StatSpec{
+	{Section: "[equipment physical attack]", Label: "物理攻击力", Base: true, Equipment: true, Range2: true},
+	{Section: "[equipment magical attack]", Label: "魔法攻击力", Base: true, Equipment: true, Range2: true},
+	{Section: "[separate attack]", Label: "独立攻击力", Base: true, Equipment: true, Range2: true},
+	{Section: "[equipment physical defense]", Label: "物理防御力", Base: true, Equipment: true, Range2: true},
+	{Section: "[equipment magical defense]", Label: "魔法防御力", Base: true, Equipment: true, Range2: true},
+	{Section: "[physical attack]", Label: "力量", Base: true, Equipment: true},
+	{Section: "[magical attack]", Label: "智力", Base: true, Equipment: true},
+	{Section: "[physical defense]", Label: "体力", Base: true, Equipment: true},
+	{Section: "[magical defense]", Label: "精神", Base: true, Equipment: true},
+	{Section: "[anti evil]", Label: "抗魔值", Base: true, Equipment: true, Color: "#FF6666"},
+	{Section: "[creature physical attack]", Label: "宠物物理攻击力", Base: true},
+	{Section: "[creature magical attack]", Label: "宠物魔法攻击力", Base: true},
 
-	{section: "[equipment physical attack]", label: "物理攻击力", base: true, range2: true},
-	{section: "[equipment magical attack]", label: "魔法攻击力", base: true, range2: true},
-	{section: "[separate attack]", label: "独立攻击力", base: true, range2: true},
-	{section: "[equipment physical defense]", label: "物理防御力", base: true, range2: true},
-	{section: "[equipment magical defense]", label: "魔法防御力", base: true, range2: true},
-	{section: "[physical attack]", label: "力量", base: true},
-	{section: "[magical attack]", label: "智力", base: true},
-	{section: "[physical defense]", label: "体力", base: true},
-	{section: "[magical defense]", label: "精神", base: true},
-	{section: "[anti evil]", label: "抗魔值", base: true, color: "#FF6666"},
-	{section: "[creature physical attack]", label: "宠物物理攻击力", base: true},
-	{section: "[creature magical attack]", label: "宠物魔法攻击力", base: true},
+	{Section: "[HP MAX]", Label: "HP 最大值", Equipment: true},
+	{Section: "[MP MAX]", Label: "MP 最大值", Equipment: true},
+	{Section: "[attack speed]", Label: "攻击速度", Equipment: true, Unit: "%", Div10: true},
+	{Section: "[cast speed]", Label: "施放速度", Equipment: true, Unit: "%", Div10: true},
+	{Section: "[move speed]", Label: "移动速度", Equipment: true, Unit: "%", Div10: true},
+	{Section: "[physical critical hit]", Label: "物理暴击率", Equipment: true, Unit: "%"},
+	{Section: "[magical critical hit]", Label: "魔法暴击率", Equipment: true, Unit: "%"},
+	{Section: "[all elemental attack]", Label: "所有属性强化", Equipment: true, Color: "#FFCC66"},
+	{Section: "[fire attack]", Label: "火属性强化", Equipment: true, Color: "#FF7755"},
+	{Section: "[water attack]", Label: "冰属性强化", Equipment: true, Color: "#66CCFF"},
+	{Section: "[light attack]", Label: "光属性强化", Equipment: true, Color: "#FFEE66"},
+	{Section: "[dark attack]", Label: "暗属性强化", Equipment: true, Color: "#CC88FF"},
+	{Section: "[all elemental resistance]", Label: "所有属性抗性", Equipment: true},
+	{Section: "[fire resistance]", Label: "火属性抗性", Equipment: true},
+	{Section: "[water resistance]", Label: "冰属性抗性", Equipment: true},
+	{Section: "[light resistance]", Label: "光属性抗性", Equipment: true},
+	{Section: "[dark resistance]", Label: "暗属性抗性", Equipment: true},
+	{Section: "[all activestatus resistance]", Label: "所有异常状态抗性", Equipment: true},
+	{Section: "[stuck]", Label: "命中率", Equipment: true, Unit: "%", Negate: true},
+	{Section: "[stuck resistance]", Label: "回避率", Equipment: true, Unit: "%", Div10: true},
+	{Section: "[hit recovery]", Label: "硬直", Equipment: true},
+	{Section: "[jump power]", Label: "跳跃力", Equipment: true},
+	{Section: "[HP regen speed]", Label: "每分钟恢复 HP", Equipment: true},
+	{Section: "[MP regen speed]", Label: "每分钟恢复 MP", Equipment: true},
+	{Section: "[inventory limit]", Label: "负重上限", Equipment: true, Unit: "g"},
+	{Section: "[room list move speed rate]", Label: "城镇移动速度", Equipment: true, Unit: "%", Mul100: true, FloatVal: true},
+}
 
-	{section: "[HP MAX]", label: "HP 最大值"},
-	{section: "[MP MAX]", label: "MP 最大值"},
-	{section: "[HP regen speed]", label: "每分钟恢复 HP"},
-	{section: "[MP regen speed]", label: "每分钟恢复 MP"},
-	{section: "[attack speed]", label: "攻击速度", unit: "%", div10: true},
-	{section: "[cast speed]", label: "施放速度", unit: "%", div10: true},
-	{section: "[move speed]", label: "移动速度", unit: "%", div10: true},
-	{section: "[physical critical hit]", label: "物理暴击率", unit: "%"},
-	{section: "[magical critical hit]", label: "魔法暴击率", unit: "%"},
-	{section: "[stuck]", label: "命中率", unit: "%", div10: true},
-	{section: "[stuck resistance]", label: "回避率", unit: "%", div10: true},
-	{section: "[hit recovery]", label: "硬直"},
-	{section: "[jump power]", label: "跳跃力"},
-	{section: "[inventory limit]", label: "负重上限", unit: "g"},
-	{section: "[fire attack]", label: "火属性强化", color: "#FF7755"},
-	{section: "[water attack]", label: "冰属性强化", color: "#66CCFF"},
-	{section: "[light attack]", label: "光属性强化", color: "#FFEE66"},
-	{section: "[dark attack]", label: "暗属性强化", color: "#CC88FF"},
-	{section: "[all elemental attack]", label: "所有属性强化", color: "#FFCC66"},
-	{section: "[fire resistance]", label: "火属性抗性"},
-	{section: "[water resistance]", label: "冰属性抗性"},
-	{section: "[light resistance]", label: "光属性抗性"},
-	{section: "[dark resistance]", label: "暗属性抗性"},
-	{section: "[all elemental resistance]", label: "所有属性抗性"},
-	{section: "[all activestatus resistance]", label: "所有异常状态抗性"},
-	{section: "[room list move speed rate]", label: "城镇移动速度", unit: "%", div10: true},
+var (
+	statSpecBySection map[string]StatSpec
+	statSpecByLower   map[string]StatSpec
+)
+
+func init() {
+	statSpecBySection = make(map[string]StatSpec, len(knownStatSpecs))
+	statSpecByLower = make(map[string]StatSpec, len(knownStatSpecs))
+	for _, sp := range knownStatSpecs {
+		statSpecBySection[sp.Section] = sp
+		name := strings.ToLower(strings.Trim(sp.Section, "[]"))
+		statSpecByLower[name] = sp
+	}
+}
+
+func KnownStatSpecs() []StatSpec { return knownStatSpecs }
+
+func LookupStatSpec(section string) (StatSpec, bool) {
+	if sp, ok := statSpecBySection[section]; ok {
+		return sp, true
+	}
+	name := strings.ToLower(strings.TrimSpace(strings.Trim(section, "[]")))
+	sp, ok := statSpecByLower[name]
+	return sp, ok
 }
 
 func ParseItemDetail(summary ItemSummary, raw []byte, st *pvf.StringTable, sv *pvf.StringView) ItemDetail {
@@ -253,11 +287,6 @@ func ParseItemDetail(summary ItemSummary, raw []byte, st *pvf.StringTable, sv *p
 		return detail
 	}
 	secs := pvf.ParseSections(tokens, st)
-
-	specBySection := make(map[string]statSpec, len(knownStatSpecs))
-	for _, sp := range knownStatSpecs {
-		specBySection[sp.section] = sp
-	}
 
 	seenSec := make(map[string]struct{}, len(secs))
 	for _, sec := range secs {
@@ -388,9 +417,7 @@ func ParseItemDetail(summary ItemSummary, raw []byte, st *pvf.StringTable, sv *p
 				detail.InfoRows = append(detail.InfoRows, InfoRow{Label: "消耗 SP", Value: fmt.Sprintf("%d", ints[0])})
 			}
 		case "[explain]":
-			if detail.BasicExplain == "" {
-				detail.BasicExplain = strings.ReplaceAll(pvf.SectionString(sec, st, sv), "\\n", "\n")
-			}
+			detail.Explain = strings.ReplaceAll(pvf.SectionString(sec, st, sv), "\\n", "\n")
 		case "[category]":
 			if cats := pvf.SectionStrings(sec, st, sv); len(cats) > 0 {
 				trimmed := make([]string, 0, len(cats))
@@ -416,9 +443,9 @@ func ParseItemDetail(summary ItemSummary, raw []byte, st *pvf.StringTable, sv *p
 				detail.Dialogs = append(detail.Dialogs, msg)
 			}
 		default:
-			if sp, ok := specBySection[sec.Name]; ok {
+			if sp, ok := LookupStatSpec(sec.Name); ok {
 				if sf, ok := buildStatField(sp, sec); ok {
-					if sp.base {
+					if sp.Base {
 						detail.BaseStats = append(detail.BaseStats, sf)
 					} else {
 						detail.ExtraStats = append(detail.ExtraStats, sf)
@@ -427,6 +454,11 @@ func ParseItemDetail(summary ItemSummary, raw []byte, st *pvf.StringTable, sv *p
 			}
 		}
 	}
+
+	if detail.BasicExplain == "" && detail.Explain != "" {
+		detail.BasicExplain = detail.Explain
+	}
+	detail.Effects = parseEffectBundleFromTokens(tokens, st, sv)
 
 	setName, setCodes, setBonuses := parseSetTokens(tokens, st, sv)
 	if len(setCodes) > 0 || len(setBonuses) > 0 {
@@ -448,7 +480,7 @@ func ParseItemDetail(summary ItemSummary, raw []byte, st *pvf.StringTable, sv *p
 	return detail
 }
 
-func buildStatField(sp statSpec, sec pvf.Section) (StatField, bool) {
+func buildStatField(sp StatSpec, sec pvf.Section) (StatField, bool) {
 	ints := pvf.SectionInts(sec)
 	if len(ints) > 0 {
 		rawNums := make([]int, len(ints))
@@ -456,48 +488,85 @@ func buildStatField(sp statSpec, sec pvf.Section) (StatField, bool) {
 			rawNums[idx] = int(v)
 		}
 		return StatField{
-			Section: sp.section,
-			Label:   sp.label,
+			Section: sp.Section,
+			Label:   sp.Label,
 			Value:   formatStatValue(sp, rawNums),
 			RawNums: rawNums,
-			Color:   sp.color,
+			Color:   sp.Color,
 		}, true
 	}
 
+	var rawFloats []float32
 	for _, tok := range sec.Values {
 		if tok.Type == pvf.TokenFloat {
-			fv := tok.Float32()
-			val := fmt.Sprintf("+%s%s", pvf.FormatFloat(fv), sp.unit)
-			if fv < 0 {
-				val = fmt.Sprintf("%s%s", pvf.FormatFloat(fv), sp.unit)
-			}
-			return StatField{
-				Section: sp.section,
-				Label:   sp.label,
-				Value:   val,
-				Color:   sp.color,
-			}, true
+			rawFloats = append(rawFloats, tok.Float32())
 		}
+	}
+	if len(rawFloats) > 0 {
+		return StatField{
+			Section:   sp.Section,
+			Label:     sp.Label,
+			Value:     formatFloatStatValue(sp, rawFloats[0]),
+			RawFloats: rawFloats,
+			Color:     sp.Color,
+		}, true
 	}
 	return StatField{}, false
 }
 
-func formatStatValue(sp statSpec, nums []int) string {
-	if sp.range2 && len(nums) >= 2 && nums[0] != nums[1] {
-		return fmt.Sprintf("+%d ~ +%d%s", nums[1], nums[0], sp.unit)
+func formatFloatStatValue(sp StatSpec, raw float32) string {
+	fv := float64(raw)
+	if sp.Negate {
+		fv = -fv
+	}
+	var num string
+	switch {
+	case sp.Mul100:
+		fv = math.Round(fv*10000) / 100
+		if fv == 0 {
+			fv = 0
+		}
+		num = strconv.FormatFloat(fv, 'f', -1, 64)
+	case sp.Div10:
+		fv = math.Round(fv*100) / 1000
+		if fv == 0 {
+			fv = 0
+		}
+		num = strconv.FormatFloat(fv, 'f', -1, 64)
+	default:
+		if fv == 0 {
+			fv = 0
+		}
+		num = pvf.FormatFloat(float32(fv))
+	}
+	if fv >= 0 {
+		return fmt.Sprintf("+%s%s", num, sp.Unit)
+	}
+	return fmt.Sprintf("%s%s", num, sp.Unit)
+}
+
+func formatStatValue(sp StatSpec, nums []int) string {
+	if sp.Range2 && len(nums) >= 2 && nums[0] != nums[1] {
+		return fmt.Sprintf("+%d ~ +%d%s", nums[1], nums[0], sp.Unit)
 	}
 	v := nums[0]
-	if sp.div10 {
+	if sp.Negate {
+		v = -v
+	}
+	if sp.Mul100 {
+		v *= 100
+	}
+	if sp.Div10 {
 		fv := float64(v) / 10.0
 		if v >= 0 {
-			return fmt.Sprintf("+%.1f%s", fv, sp.unit)
+			return fmt.Sprintf("+%.1f%s", fv, sp.Unit)
 		}
-		return fmt.Sprintf("%.1f%s", fv, sp.unit)
+		return fmt.Sprintf("%.1f%s", fv, sp.Unit)
 	}
 	if v >= 0 {
-		return fmt.Sprintf("+%d%s", v, sp.unit)
+		return fmt.Sprintf("+%d%s", v, sp.Unit)
 	}
-	return fmt.Sprintf("%d%s", v, sp.unit)
+	return fmt.Sprintf("%d%s", v, sp.Unit)
 }
 
 func TranslateEquipType(tag string) string {

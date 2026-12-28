@@ -145,15 +145,16 @@ func IntValue(i int32) PatchValue     { return PatchValue{Int: &i} }
 func FloatValue(f float32) PatchValue { return PatchValue{Float: &f} }
 
 type FieldPatch struct {
-	Section    string       `json:"section"`
-	Strings    []string     `json:"strings,omitempty"`
-	Ints       []int32      `json:"ints,omitempty"`
-	Floats     []float32    `json:"floats,omitempty"`
-	Values     []PatchValue `json:"values,omitempty"`
-	Closed     bool         `json:"closed,omitempty"`
-	Occurrence int          `json:"occurrence,omitempty"`
-	Duplicates string       `json:"duplicates,omitempty"`
-	Delete     bool         `json:"delete,omitempty"`
+	Section      string       `json:"section"`
+	Strings      []string     `json:"strings,omitempty"`
+	Ints         []int32      `json:"ints,omitempty"`
+	Floats       []float32    `json:"floats,omitempty"`
+	Values       []PatchValue `json:"values,omitempty"`
+	Closed       bool         `json:"closed,omitempty"`
+	Occurrence   int          `json:"occurrence,omitempty"`
+	Duplicates   string       `json:"duplicates,omitempty"`
+	Delete       bool         `json:"delete,omitempty"`
+	TopLevelOnly bool         `json:"top_level_only,omitempty"`
 }
 
 func normalizeSection(name string) (string, error) {
@@ -241,7 +242,7 @@ func (tx *txn) patchSection(tokens []pvf.Token, p FieldPatch) ([]pvf.Token, erro
 	}
 
 	secs, _ := parseSections(tokens, tx.str)
-	matches := findSections(secs, name)
+	matches := findSections(secs, name, p.TopLevelOnly)
 	count := len(matches)
 	if count == 0 {
 		if p.Occurrence > 1 {
@@ -363,12 +364,16 @@ func (tx *txn) appendClose(tokens []pvf.Token, name string) ([]pvf.Token, error)
 	return append(tokens, pvf.Token{Type: pvf.TokenSection, Value: id}), nil
 }
 
-func findSections(secs []section, name string) []section {
+func findSections(secs []section, name string, topLevelOnly bool) []section {
 	match := []func(s section) bool{
 		func(s section) bool { return s.topLevel && s.name == name },
 		func(s section) bool { return s.topLevel && strings.EqualFold(s.name, name) },
-		func(s section) bool { return s.name == name },
-		func(s section) bool { return strings.EqualFold(s.name, name) },
+	}
+	if !topLevelOnly {
+		match = append(match,
+			func(s section) bool { return s.name == name },
+			func(s section) bool { return strings.EqualFold(s.name, name) },
+		)
 	}
 	for _, m := range match {
 		var found []section

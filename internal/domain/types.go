@@ -108,11 +108,12 @@ type ItemSummary struct {
 }
 
 type StatField struct {
-	Section string `json:"section"`
-	Label   string `json:"label"`
-	Value   string `json:"value"`
-	RawNums []int  `json:"raw_nums,omitempty"`
-	Color   string `json:"color,omitempty"`
+	Section   string    `json:"section"`
+	Label     string    `json:"label"`
+	Value     string    `json:"value"`
+	RawNums   []int     `json:"raw_nums,omitempty"`
+	RawFloats []float32 `json:"raw_floats,omitempty"`
+	Color     string    `json:"color,omitempty"`
 }
 
 type SkillBonus struct {
@@ -142,13 +143,15 @@ type ItemDetail struct {
 	ExtraStats    []StatField  `json:"extra_stats,omitempty"`
 	SkillBonuses  []SkillBonus `json:"skill_bonuses,omitempty"`
 	BasicExplain  string       `json:"basic_explain,omitempty"`
+	Explain       string       `json:"explain,omitempty"`
 	DetailExplain string       `json:"detail_explain,omitempty"`
 	FlavorText    string       `json:"flavor_text,omitempty"`
-	SetName       string       `json:"set_name,omitempty"`
-	SetPartIndex  int          `json:"set_part_index,omitempty"`
-	SetItemMaster int32        `json:"set_item_master,omitempty"`
-	SetInfo       *SetInfo     `json:"set_info,omitempty"`
-	PackageItems  []PackageRow `json:"package_items,omitempty"`
+	SetName       string        `json:"set_name,omitempty"`
+	SetPartIndex  int           `json:"set_part_index,omitempty"`
+	SetItemMaster int32         `json:"set_item_master,omitempty"`
+	SetInfo       *SetInfo      `json:"set_info,omitempty"`
+	Effects       *EffectBundle `json:"effects,omitempty"`
+	PackageItems  []PackageRow  `json:"package_items,omitempty"`
 	FieldName     string       `json:"field_name,omitempty"`
 	QuestSpeech   string       `json:"quest_speech,omitempty"`
 	InfoRows      []InfoRow    `json:"info_rows,omitempty"`

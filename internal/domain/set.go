@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"fmt"
 	"strings"
 
 	"pvfforge/internal/pvf"
@@ -17,10 +16,11 @@ type SetPiece struct {
 }
 
 type SetBonusTier struct {
-	PieceCount   int          `json:"piece_count"`
-	Stats        []StatField  `json:"stats,omitempty"`
-	SkillBonuses []SkillBonus `json:"skill_bonuses,omitempty"`
-	Explains     []string     `json:"explains,omitempty"`
+	PieceCount   int           `json:"piece_count"`
+	Stats        []StatField   `json:"stats,omitempty"`
+	SkillBonuses []SkillBonus  `json:"skill_bonuses,omitempty"`
+	Explains     []string      `json:"explains,omitempty"`
+	Effects      *EffectBundle `json:"effects,omitempty"`
 }
 
 type SetInfo struct {
@@ -136,7 +136,7 @@ func parseSetTokens(tokens []pvf.Token, st *pvf.StringTable, sv *pvf.StringView)
 			}
 		case "[set ability]":
 			tier := parseBonusBlock(0, sec.Values, st, sv)
-			if len(tier.Stats) > 0 || len(tier.SkillBonuses) > 0 || len(tier.Explains) > 0 {
+			if len(tier.Stats) > 0 || len(tier.SkillBonuses) > 0 || len(tier.Explains) > 0 || !tier.Effects.Empty() {
 				bonuses = append(bonuses, tier)
 			}
 		case "[piece set ability]":
@@ -150,7 +150,7 @@ func parseSetTokens(tokens []pvf.Token, st *pvf.StringTable, sv *pvf.StringView)
 				start = 1
 			}
 			tier := parseBonusBlock(pieceCount, sec.Values[start:], st, sv)
-			if len(tier.Stats) > 0 || len(tier.SkillBonuses) > 0 || len(tier.Explains) > 0 {
+			if len(tier.Stats) > 0 || len(tier.SkillBonuses) > 0 || len(tier.Explains) > 0 || !tier.Effects.Empty() {
 				bonuses = append(bonuses, tier)
 			}
 		}
@@ -174,10 +174,6 @@ func parseSetTokens(tokens []pvf.Token, st *pvf.StringTable, sv *pvf.StringView)
 
 func parseBonusBlock(pieceCount int, vals []pvf.Token, st *pvf.StringTable, sv *pvf.StringView) SetBonusTier {
 	tier := SetBonusTier{PieceCount: pieceCount}
-	specBySection := make(map[string]statSpec, len(knownStatSpecs))
-	for _, sp := range knownStatSpecs {
-		specBySection[sp.section] = sp
-	}
 
 	subSecs := pvf.ParseSections(vals, st)
 	for _, sub := range subSecs {
@@ -202,25 +198,17 @@ func parseBonusBlock(pieceCount int, vals []pvf.Token, st *pvf.StringTable, sv *
 				}
 			}
 		case "[all skill item]":
-
-			svs := sub.Values
-			for i := 0; i+3 < len(svs); {
-				if svs[i].Type == pvf.TokenString && svs[i+1].Type == pvf.TokenInt && svs[i+2].Type == pvf.TokenInt && svs[i+3].Type == pvf.TokenInt {
-					job, _ := st.Get(int(svs[i].Value))
-					tier.Explains = append(tier.Explains, fmt.Sprintf("%s Lv.%d~%d 全部技能 +%d", strings.Trim(job, "[]"), svs[i+1].Int32(), svs[i+2].Int32(), svs[i+3].Int32()))
-					i += 4
-				} else {
-					i++
-				}
-			}
+			// Handled structurally via parseEffectBundleFromTokens below so both nested
+			// and legacy 4-tuple formats are preserved cleanly.
 		default:
-			if sp, ok := specBySection[sub.Name]; ok {
+			if sp, ok := LookupStatSpec(sub.Name); ok {
 				if sf, ok := buildStatField(sp, sub); ok {
 					tier.Stats = append(tier.Stats, sf)
 				}
 			}
 		}
 	}
+	tier.Effects = parseEffectBundleFromTokens(vals, st, sv)
 	return tier
 }
 

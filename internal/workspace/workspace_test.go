@@ -537,6 +537,39 @@ func TestPatchOccurrence(t *testing.T) {
 	}
 }
 
+func TestFieldPatchTopLevelOnlyProtectsNestedBlocks(t *testing.T) {
+	w := newWS(t)
+	equPath := "equipment/weapon/pvp_only.equ"
+	orig := "#PVF_File\r\n[name]\r\n`測試`\r\n[pvp]\r\n[attack speed]\r\n20\r\n[/pvp]\r\n[level linear ability]\r\n[physical attack]\r\n5\t28\r\n[/level linear ability]\r\n"
+	must(t, w.StageScriptText(equPath, orig, ""))
+
+	must(t, w.StagePatchFields(equPath, []FieldPatch{
+		{Section: "[attack speed]", Ints: []int32{80}, TopLevelOnly: true},
+		{Section: "[physical attack]", Ints: []int32{99}, TopLevelOnly: true},
+	}, "add top-level stats"))
+
+	got := text(t, w, equPath)
+	if !strings.Contains(got, "[pvp]\r\n\r\n[attack speed]\r\n20\t\r\n[/pvp]") {
+		t.Errorf("pvp [attack speed] was corrupted:\n%s", got)
+	}
+	if !strings.Contains(got, "[level linear ability]\r\n\r\n[physical attack]\r\n5\t28\t\r\n[/level linear ability]") {
+		t.Errorf("[level linear ability] was corrupted:\n%s", got)
+	}
+	if !strings.Contains(got, "[/level linear ability]\r\n\r\n[attack speed]\r\n80\t\r\n[physical attack]\r\n99\t") {
+		t.Errorf("expected top-level stats to be appended:\n%s", got)
+	}
+
+	// Deleting a missing top-level stat with TopLevelOnly must also leave nested blocks untouched.
+	must(t, w.StagePatchFields(equPath, []FieldPatch{
+		{Section: "[attack speed]", Delete: true, TopLevelOnly: true},
+		{Section: "[attack speed]", Delete: true, TopLevelOnly: true},
+	}, "delete top-level stat"))
+	got = text(t, w, equPath)
+	if !strings.Contains(got, "[pvp]\r\n\r\n[attack speed]\r\n20\t\r\n[/pvp]") {
+		t.Errorf("pvp [attack speed] was deleted:\n%s", got)
+	}
+}
+
 func TestStagePatchLst(t *testing.T) {
 	f := baseFixture()
 	f.raw["etc/text.lst"] = []byte("#PVF_File\r\n1\t`a.etc`\r\n2\t`b.etc`\r\n")
