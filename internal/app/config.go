@@ -22,8 +22,21 @@ type Config struct {
 	SessionDir        string       `json:"session_dir,omitempty"`
 	Encoding          pvf.Encoding `json:"encoding,omitempty"`
 	MCPAutoStart      bool         `json:"mcp_auto_start,omitempty"`
+	MCPHost           string       `json:"mcp_host,omitempty"`
 	MCPPort           int          `json:"mcp_port,omitempty"`
+	MCPToken          string       `json:"mcp_token,omitempty"`
+	MCPReadOnly       bool         `json:"mcp_read_only,omitempty"`
 	MCPAllowedOrigins []string     `json:"mcp_allowed_origins,omitempty"`
+}
+
+// MCPSettings groups persisted HTTP MCP / REST API server settings.
+type MCPSettings struct {
+	AutoStart      bool
+	Host           string
+	Port           int
+	Token          string
+	ReadOnly       bool
+	AllowedOrigins []string
 }
 
 func DefaultConfigPath() string {
@@ -91,6 +104,14 @@ func applyEnv(cfg *Config) {
 	}
 	if v, ok := os.LookupEnv("PVFFORGE_MCP_ALLOWED_ORIGINS"); ok {
 		cfg.MCPAllowedOrigins = ParseAllowedOrigins(v)
+	}
+	if v := strings.TrimSpace(os.Getenv("PVFFORGE_MCP_HOST")); v != "" {
+		cfg.MCPHost = v
+	}
+	if v := strings.TrimSpace(os.Getenv("PVFFORGE_API_TOKEN")); v != "" {
+		cfg.MCPToken = v
+	} else if v := strings.TrimSpace(os.Getenv("PVFFORGE_MCP_TOKEN")); v != "" {
+		cfg.MCPToken = v
 	}
 }
 

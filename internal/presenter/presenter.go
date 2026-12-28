@@ -78,6 +78,11 @@ func (p *Presenter) SetMCPConfig(autoStart bool, port int, allowedOrigins []stri
 	return p.svc.SaveConfig()
 }
 
+func (p *Presenter) SetMCPServerConfig(ms app.MCPSettings) error {
+	p.svc.SetMCPServerConfig(ms)
+	return p.svc.SaveConfig()
+}
+
 func (p *Presenter) ClearClient() error {
 	p.mu.Lock()
 	p.svc.ClearClient()

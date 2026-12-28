@@ -1,8 +1,11 @@
 package gui
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -26,7 +29,10 @@ type mcpState struct {
 	server      *mcp.HTTPServer
 	running     *ui.Signal[bool]
 	endpoint    *ui.Signal[string]
+	host        *ui.Signal[string]
 	portText    *ui.Signal[string]
+	token       *ui.Signal[string]
+	readOnly    *ui.Signal[bool]
 	originsText *ui.Signal[string]
 	auto        *ui.Signal[bool]
 	snippet     *ui.Signal[int]
@@ -38,13 +44,67 @@ func (m *mcpState) init(cfg app.Config) {
 	if port <= 0 || port > 65535 {
 		port = app.DefaultMCPPort
 	}
+	host := strings.TrimSpace(cfg.MCPHost)
+	if host != "0.0.0.0" {
+		host = "127.0.0.1"
+	}
 	m.running = ui.NewSignal(false)
 	m.endpoint = ui.NewSignal("")
+	m.host = ui.NewSignal(host)
 	m.portText = ui.NewSignal(strconv.Itoa(port))
+	m.token = ui.NewSignal(strings.TrimSpace(cfg.MCPToken))
+	m.readOnly = ui.NewSignal(cfg.MCPReadOnly)
 	m.originsText = ui.NewSignal(strings.Join(cfg.MCPAllowedOrigins, ", "))
 	m.auto = ui.NewSignal(cfg.MCPAutoStart)
 	m.snippet = ui.NewSignal(0)
 	m.logs = ui.NewSignalFunc[[]mcp.CallLog](nil, nil)
+}
+
+func (a *App) currentMCPSettings() app.MCPSettings {
+	m := &a.mcp
+	port, _ := strconv.Atoi(strings.TrimSpace(m.portText.Peek()))
+	return app.MCPSettings{
+		AutoStart:      m.auto.Peek(),
+		Host:           strings.TrimSpace(m.host.Peek()),
+		Port:           port,
+		Token:          strings.TrimSpace(m.token.Peek()),
+		ReadOnly:       m.readOnly.Peek(),
+		AllowedOrigins: app.ParseAllowedOrigins(m.originsText.Peek()),
+	}
+}
+
+func generateAPIToken() string {
+	var b [24]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return ""
+	}
+	return "pvf_" + hex.EncodeToString(b[:])
+}
+
+func preferredLANIP() string {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return ""
+	}
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			ipNet, ok := addr.(*net.IPNet)
+			if !ok || ipNet.IP == nil || ipNet.IP.IsLoopback() {
+				continue
+			}
+			if ip4 := ipNet.IP.To4(); ip4 != nil && !ip4.IsLinkLocalUnicast() {
+				return ip4.String()
+			}
+		}
+	}
+	return ""
 }
 
 func (m *mcpState) log(entry mcp.CallLog) {
@@ -67,10 +127,21 @@ func (a *App) startMCP() {
 		a.fail("端口无效", fmt.Errorf("请输入 1 ~ 65535 之间的端口号"))
 		return
 	}
+	host := strings.TrimSpace(m.host.Peek())
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	token := strings.TrimSpace(m.token.Peek())
+	if !mcp.IsLoopbackHost(host) && token == "" {
+		a.fail("需要 API Token", fmt.Errorf("监听 %s（局域网访问）必须先设置 API Token，请点击「生成随机 Token」或手动填写后再启动", host))
+		return
+	}
+	readOnly := m.readOnly.Peek()
 	ses := ops.NewSessionFromService(a.p.Service())
 	srv := mcp.NewServer(ses, mcp.Options{
 		Version:     app.Version,
 		AllowRepack: false,
+		ReadOnly:    readOnly,
 		OnToolCall: func(entry mcp.CallLog) {
 			if a.c == nil {
 				return
@@ -84,9 +155,19 @@ func (a *App) startMCP() {
 		},
 	})
 	origins := app.ParseAllowedOrigins(m.originsText.Peek())
-	hs := mcp.NewHTTPServerWithOptions(srv, mcp.HTTPOptions{AllowedOrigins: origins})
+	hs := mcp.NewHTTPServerWithOptions(srv, mcp.HTTPOptions{
+		Host:           host,
+		Token:          token,
+		AllowedOrigins: origins,
+	})
 	hs.SetExtraHandler(api.Handler(api.Options{
-		Session: ses, Version: app.Version, CallMu: hs.CallMutex(), OnCall: a.logAPICall, UIBridge: apiBridge{a},
+		Session:  ses,
+		Version:  app.Version,
+		Token:    token,
+		ReadOnly: readOnly,
+		CallMu:   hs.CallMutex(),
+		OnCall:   a.logAPICall,
+		UIBridge: apiBridge{a},
 	}))
 	if err := hs.Start(port); err != nil {
 		a.fail("启动内置 MCP 服务失败", err)
@@ -95,9 +176,9 @@ func (a *App) startMCP() {
 	m.server = hs
 	m.running.Set(true)
 	m.endpoint.Set(hs.Endpoint())
-	_ = a.p.SetMCPConfig(m.auto.Peek(), port, origins)
+	_ = a.p.SetMCPServerConfig(a.currentMCPSettings())
 	if a.c != nil {
-		a.c.Toast("内置 MCP 已启动：" + hs.Endpoint())
+		a.c.Toast("内置服务已启动：" + hs.Endpoint())
 	}
 }
 
@@ -105,8 +186,7 @@ func (a *App) applyMCPOrigins() {
 	m := &a.mcp
 	origins := app.ParseAllowedOrigins(m.originsText.Peek())
 	m.originsText.Set(strings.Join(origins, ", "))
-	port, _ := strconv.Atoi(strings.TrimSpace(m.portText.Peek()))
-	if err := a.p.SetMCPConfig(m.auto.Peek(), port, origins); err != nil {
+	if err := a.p.SetMCPServerConfig(a.currentMCPSettings()); err != nil {
 		a.fail("保存 CORS 设置失败", err)
 		return
 	}
@@ -175,23 +255,41 @@ func currentExePath() string {
 }
 
 func (a *App) mcpHTTPURL() string {
+	host := strings.TrimSpace(a.mcp.host.Get())
+	displayHost := "127.0.0.1"
+	if host == "0.0.0.0" {
+		if lan := preferredLANIP(); lan != "" {
+			displayHost = lan
+		}
+	}
 	if ep := a.mcp.endpoint.Get(); ep != "" {
+		if strings.Contains(ep, "://0.0.0.0:") || strings.Contains(ep, "://[::]:") {
+			if i := strings.LastIndex(ep, ":"); i >= 0 {
+				return fmt.Sprintf("http://%s%s", displayHost, ep[i:])
+			}
+		}
 		return ep
 	}
 	port := strings.TrimSpace(a.mcp.portText.Get())
 	if port == "" {
 		port = strconv.Itoa(app.DefaultMCPPort)
 	}
-	return fmt.Sprintf("http://127.0.0.1:%s/mcp", port)
+	return fmt.Sprintf("http://%s:%s/mcp", displayHost, port)
 }
 
 func (a *App) mcpHTTPJSON() string {
+	entry := map[string]any{
+		"type": "http",
+		"url":  a.mcpHTTPURL(),
+	}
+	if tok := strings.TrimSpace(a.mcp.token.Get()); tok != "" {
+		entry["headers"] = map[string]string{
+			"Authorization": "Bearer " + tok,
+		}
+	}
 	payload := map[string]any{
 		"mcpServers": map[string]any{
-			"pvfforge": map[string]any{
-				"type": "http",
-				"url":  a.mcpHTTPURL(),
-			},
+			"pvfforge": entry,
 		},
 	}
 	b, _ := json.MarshalIndent(payload, "", "  ")
@@ -199,6 +297,9 @@ func (a *App) mcpHTTPJSON() string {
 }
 
 func (a *App) mcpHTTPClaudeCmd() string {
+	if tok := strings.TrimSpace(a.mcp.token.Get()); tok != "" {
+		return fmt.Sprintf(`claude mcp add --transport http pvfforge %s --header "Authorization: Bearer %s"`, a.mcpHTTPURL(), tok)
+	}
 	return fmt.Sprintf("claude mcp add --transport http pvfforge %s", a.mcpHTTPURL())
 }
 
@@ -404,7 +505,11 @@ func (a *App) settingsView() {
 					ui.Text("状态").Style(stMuted)
 					ui.Text(func() string {
 						if m.running.Get() {
-							return "● 运行中  " + m.endpoint.Get()
+							mode := ""
+							if m.readOnly.Get() {
+								mode = "（只读）"
+							}
+							return "● 运行中  " + m.endpoint.Get() + mode
 						}
 						return "○ 未启动"
 					}).Style(s.FontWeight(s.Semibold), s.TextColor(func() s.Color {
@@ -414,15 +519,63 @@ func (a *App) settingsView() {
 						return s.Palette.TextMuted
 					}))
 					ui.Spacer()
-					ui.Text("本地端口").Style(stMuted)
-					ui.TextInput(m.portText).Disabled(m.running).Label("MCP 端口").Style(s.Width(92))
-					ui.Checkbox(m.auto, "启动程序时自动开启 MCP").OnChange(func() {
-						port, _ := strconv.Atoi(strings.TrimSpace(m.portText.Peek()))
-						origins := app.ParseAllowedOrigins(m.originsText.Peek())
-						if err := a.p.SetMCPConfig(m.auto.Peek(), port, origins); err != nil {
+					ui.Text("监听地址").Style(stMuted)
+					ui.SelectNamed(m.host, []string{"127.0.0.1", "0.0.0.0"}, func(v string) string {
+						if v == "0.0.0.0" {
+							return "局域网 / 所有网卡 (0.0.0.0)"
+						}
+						return "仅本机 (127.0.0.1)"
+					}).Disabled(m.running).Label("监听地址").Style(s.Width(210)).OnChange(func() {
+						if err := a.p.SetMCPServerConfig(a.currentMCPSettings()); err != nil {
 							a.fail("保存设置失败", err)
 						}
 					})
+					ui.Text("端口").Style(stMuted)
+					ui.TextInput(m.portText).Disabled(m.running).Label("MCP 端口").Style(s.Width(84))
+				})
+
+				ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Center), s.Wrap(true)).Children(func() {
+					ui.Checkbox(m.auto, "启动程序时自动开启服务").OnChange(func() {
+						if err := a.p.SetMCPServerConfig(a.currentMCPSettings()); err != nil {
+							a.fail("保存设置失败", err)
+						}
+					})
+					ui.Checkbox(m.readOnly, "只读模式（禁止外部写入/删除）").Disabled(m.running).OnChange(func() {
+						if err := a.p.SetMCPServerConfig(a.currentMCPSettings()); err != nil {
+							a.fail("保存设置失败", err)
+						}
+					})
+				})
+
+				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+						ui.Text("API Token").Style(stMuted, s.NoShrink(true))
+						ui.TextInput(m.token).
+							Disabled(m.running).
+							Placeholder("本机可选；监听 0.0.0.0（局域网访问）时必填").
+							Label("API Token").
+							Style(s.Grow(1), s.MinWidth(220))
+						ui.Button("生成随机 Token").Disabled(m.running).OnClick(func() {
+							tok := generateAPIToken()
+							if tok == "" {
+								a.fail("生成失败", fmt.Errorf("无法读取随机源"))
+								return
+							}
+							m.token.Set(tok)
+							_ = a.p.SetMCPServerConfig(a.currentMCPSettings())
+							if a.c != nil {
+								a.c.Toast("已生成并保存随机 Token")
+							}
+						}).Style(s.NoShrink(true))
+						ui.Button("复制 Token").Disabled(func() bool { return strings.TrimSpace(m.token.Get()) == "" }).OnClick(func() {
+							a.copySnippet(" API Token", strings.TrimSpace(m.token.Peek()))
+						}).Style(s.NoShrink(true))
+						ui.Button("清空").Disabled(func() bool { return m.running.Get() || strings.TrimSpace(m.token.Get()) == "" }).OnClick(func() {
+							m.token.Set("")
+							_ = a.p.SetMCPServerConfig(a.currentMCPSettings())
+						}).Style(s.NoShrink(true))
+					})
+					ui.Text("修改监听地址、端口、Token 或只读模式前请先停止服务；切换为 0.0.0.0 时必须配置 Token，下方接入示例会自动带上鉴权头。").Style(stSmall)
 				})
 
 				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {

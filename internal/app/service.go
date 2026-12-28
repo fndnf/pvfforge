@@ -148,16 +148,37 @@ func (s *Service) ConfigPath() string {
 }
 
 func (s *Service) SetMCPConfig(autoStart bool, port int, allowedOrigins []string) {
-	if port <= 0 || port > 65535 {
-		port = DefaultMCPPort
+	s.mu.RLock()
+	cur := MCPSettings{
+		AutoStart:      autoStart,
+		Host:           s.cfg.MCPHost,
+		Port:           port,
+		Token:          s.cfg.MCPToken,
+		ReadOnly:       s.cfg.MCPReadOnly,
+		AllowedOrigins: allowedOrigins,
+	}
+	s.mu.RUnlock()
+	s.SetMCPServerConfig(cur)
+}
+
+func (s *Service) SetMCPServerConfig(ms MCPSettings) {
+	if ms.Port <= 0 || ms.Port > 65535 {
+		ms.Port = DefaultMCPPort
+	}
+	host := strings.Trim(strings.TrimSpace(ms.Host), "[]")
+	if host == "" {
+		host = "127.0.0.1"
 	}
 	var origins []string
-	if len(allowedOrigins) > 0 {
-		origins = ParseAllowedOrigins(strings.Join(allowedOrigins, ","))
+	if len(ms.AllowedOrigins) > 0 {
+		origins = ParseAllowedOrigins(strings.Join(ms.AllowedOrigins, ","))
 	}
 	s.mu.Lock()
-	s.cfg.MCPAutoStart = autoStart
-	s.cfg.MCPPort = port
+	s.cfg.MCPAutoStart = ms.AutoStart
+	s.cfg.MCPHost = host
+	s.cfg.MCPPort = ms.Port
+	s.cfg.MCPToken = strings.TrimSpace(ms.Token)
+	s.cfg.MCPReadOnly = ms.ReadOnly
 	s.cfg.MCPAllowedOrigins = origins
 	s.mu.Unlock()
 }

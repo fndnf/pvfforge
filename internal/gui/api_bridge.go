@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -90,21 +91,27 @@ func (a *App) logAPICall(ev api.CallEvent) {
 func (a *App) apiBaseURL() string { return strings.TrimSuffix(a.mcpHTTPURL(), "/mcp") }
 
 func (a *App) apiCurlExample() string {
-	return strings.ReplaceAll(`# 搜索物品（名称、路径或代码）
-curl "BASE/api/v1/search?q=10001&category=equipment&limit=5"
+	auth := ""
+	if tok := strings.TrimSpace(a.mcp.token.Get()); tok != "" {
+		auth = fmt.Sprintf(` -H "Authorization: Bearer %s"`, tok)
+	}
+	return strings.NewReplacer("BASE", a.apiBaseURL(), "AUTH", auth).Replace(`# 搜索物品（名称、路径或代码）
+curlAUTH "BASE/api/v1/search?q=10001&category=equipment&limit=5"
 
 # 渲染客户端图标为 PNG
-curl -o icon.png "BASE/api/v1/icon?path=item/weapon/swordman/sswd.img&frame=0"
+curlAUTH -o icon.png "BASE/api/v1/icon?path=item/weapon/swordman/sswd.img&frame=0"
 
 # 完整接口定义（OpenAPI 3.1）
-curl "BASE/api/v1/openapi.json"
+curlAUTH "BASE/api/v1/openapi.json"
 
 # pvfUtility 兼容接口：现有插件只需改 IP 与端口
-curl "BASE/Api/PvfUtiltiy/getVersion"`, "BASE", a.apiBaseURL())
+curlAUTH "BASE/Api/PvfUtiltiy/getVersion"`)
 }
 
 func (a *App) apiPythonExample() string {
-	return strings.ReplaceAll(`import json
+	tok := strings.TrimSpace(a.mcp.token.Get())
+	if tok == "" {
+		return strings.ReplaceAll(`import json
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -121,4 +128,24 @@ with open("icon.png", "wb") as f:
 
 print(len(json.loads(get("/api/v1/openapi.json"))["paths"]), "endpoints")
 print(json.loads(get("/Api/PvfUtiltiy/getVersion"))["Data"])`, "BASE_URL", a.apiBaseURL())
+	}
+	return strings.NewReplacer("BASE_URL", a.apiBaseURL(), "TOKEN_VAL", tok).Replace(`import json
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+BASE = "BASE_URL"
+HEADERS = {"Authorization": "Bearer TOKEN_VAL"}
+
+def get(endpoint, **params):
+    req = Request(f"{BASE}{endpoint}?{urlencode(params)}", headers=HEADERS)
+    return urlopen(req).read()
+
+for item in json.loads(get("/api/v1/search", q="无影剑", limit=5))["data"]["items"]:
+    print(item["code"], item["name"], item["path"])
+
+with open("icon.png", "wb") as f:
+    f.write(get("/api/v1/icon", path="item/weapon/swordman/sswd.img", frame=0))
+
+print(len(json.loads(get("/api/v1/openapi.json"))["paths"]), "endpoints")
+print(json.loads(get("/Api/PvfUtiltiy/getVersion"))["Data"])`)
 }

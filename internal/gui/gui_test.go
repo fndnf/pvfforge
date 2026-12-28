@@ -2,12 +2,15 @@ package gui
 
 import (
 	"errors"
+	"fmt"
 	"image/png"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -646,5 +649,75 @@ func TestLabels(t *testing.T) {
 	}
 	if rowPath("a/b"+rowKeySep+"2") != "a/b" || domain.CategoryLabel(domain.CategoryEquipment) == "" {
 		t.Error("row path")
+	}
+}
+
+func TestEmbeddedServerLANAndReadOnly(t *testing.T) {
+	h := start(t, false)
+	defer h.a.stopMCP()
+
+	// Pick an unused port via ephemeral bind.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	_ = ln.Close()
+
+	h.a.mcp.portText.Set(strconv.Itoa(port))
+	h.a.mcp.host.Set("0.0.0.0")
+	h.a.mcp.token.Set("")
+	h.a.mcp.readOnly.Set(true)
+
+	// 0.0.0.0 without a token MUST be refused.
+	h.a.startMCP()
+	if h.a.mcp.running.Peek() {
+		t.Fatal("0.0.0.0 started without token")
+	}
+
+	// Setting a token lets 0.0.0.0 + read-only start cleanly.
+	h.a.mcp.token.Set("test-lan-token-123")
+	h.a.startMCP()
+	if !h.a.mcp.running.Peek() {
+		t.Fatal("0.0.0.0 with token failed to start")
+	}
+	if !strings.Contains(h.a.mcpHTTPJSON(), "Bearer test-lan-token-123") || !strings.Contains(h.a.apiCurlExample(), "Bearer test-lan-token-123") {
+		t.Fatalf("snippets missing auth header:\n%s\n%s", h.a.mcpHTTPJSON(), h.a.apiCurlExample())
+	}
+
+	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	// Without token -> 401
+	resp, err := http.Get(base + "/api/v1/info")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated status = %d, want 401", resp.StatusCode)
+	}
+
+	// With token -> 200 on read
+	req, _ := http.NewRequest("GET", base+"/api/v1/info", nil)
+	req.Header.Set("Authorization", "Bearer test-lan-token-123")
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("authenticated read status = %d, want 200", resp.StatusCode)
+	}
+
+	// Read-only mode -> 403 on write even with valid token
+	wreq, _ := http.NewRequest("POST", base+"/api/v1/stage/edit", strings.NewReader(`{"path":"sqr/ro.nut","text":"local x = 1;"}`))
+	wreq.Header.Set("Authorization", "Bearer test-lan-token-123")
+	wreq.Header.Set("Content-Type", "application/json")
+	resp, err = http.DefaultClient.Do(wreq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("read-only write status = %d, want 403", resp.StatusCode)
 	}
 }

@@ -39,7 +39,7 @@ curl "http://127.0.0.1:27810/api/v1/search?q=10001"
 - **默认只有本机能访问。** 监听其他地址时必须设置令牌，否则拒绝启动。
 - **令牌**放在 `Authorization: Bearer <token>` 或 `X-API-Key: <token>` 中。设置后，除 `/health` 与 `/api/v1/openapi.json` 外都需要令牌。令牌以明文 HTTP 传输，跨公网使用时请放在 HTTPS 反向代理之后。
 - **网页访问**受 CORS 限制，默认只允许 `localhost`、`127.0.0.1` 与 `::1` 上的页面。
-- 桌面端的服务只监听本机，没有令牌，也不能导出 PVF。
+- 桌面端的服务默认仅监听 `127.0.0.1`、禁止导出 PVF；可在「设置与 MCP」中切换为 `0.0.0.0`（强制配置 API Token，支持一键生成随机 Token）并开启「只读模式」。
 
 ```bash
 PVFFORGE_API_TOKEN="$(openssl rand -hex 24)" pvfforge serve --host 0.0.0.0 --read-only
