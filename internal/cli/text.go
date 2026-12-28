@@ -123,6 +123,7 @@ func printItem(w io.Writer, it *ops.ItemResult) {
 	number("Level", s.MinLevel)
 	number("Grade", s.Grade)
 	field(w, "Type", "%s", strings.TrimSpace(s.EquipType+" "+s.StackableType))
+	field(w, "Armor", "%s", it.ArmorType)
 	field(w, "Jobs", "%s", strings.Join(it.UsableJobs, " "))
 	field(w, "Trade", "%s", it.AttachType)
 	number("Price", it.Price)
@@ -162,6 +163,31 @@ func printItem(w io.Writer, it *ops.ItemResult) {
 		if t.text != "" {
 			fmt.Fprintf(w, "%s:\n  %s\n", t.title, strings.ReplaceAll(strings.ReplaceAll(t.text, "\r\n", "\n"), "\n", "\n  "))
 		}
+	}
+	if cre := it.Creature; cre != nil {
+		if cre.StartLevel > 0 || cre.MaxLevel > 0 {
+			field(w, "Creature Lv", "%d ~ %d", cre.StartLevel, cre.MaxLevel)
+		}
+		if len(cre.ArtifactSlots) > 0 {
+			field(w, "Artifacts", "%s", strings.Join(cre.ArtifactSlots, " / "))
+		}
+		var slines []string
+		for _, sk := range cre.Skills {
+			s := sk.Name
+			if sk.Type != "" {
+				s = "[" + sk.Type + "] " + s
+			}
+			if sk.Explain != "" {
+				s += ": " + oneLine(sk.Explain, 120)
+			}
+			slines = append(slines, s)
+		}
+		block(w, "Creature skills", slines)
+		var mlines []string
+		for _, m := range cre.Motions {
+			mlines = append(mlines, fmt.Sprintf("%s: %s", m.Kind, m.RelPath))
+		}
+		block(w, "Creature motions", mlines)
 	}
 	field(w, "Sections", "%s", strings.Join(it.SectionNames, " "))
 	lines = nil

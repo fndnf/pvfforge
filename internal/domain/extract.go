@@ -289,6 +289,8 @@ func ParseItemDetail(summary ItemSummary, raw []byte, st *pvf.StringTable, sv *p
 	secs := pvf.ParseSections(tokens, st)
 
 	seenSec := make(map[string]struct{}, len(secs))
+	var hasSubType bool
+	var itemGroupName string
 	for _, sec := range secs {
 		if _, ok := seenSec[sec.Name]; !ok {
 			seenSec[sec.Name] = struct{}{}
@@ -327,7 +329,10 @@ func ParseItemDetail(summary ItemSummary, raw []byte, st *pvf.StringTable, sv *p
 		case "[sub type]":
 			if ints := pvf.SectionInts(sec); len(ints) > 0 {
 				detail.SubType = int(ints[0])
+				hasSubType = true
 			}
+		case "[item group name]":
+			itemGroupName = pvf.SectionString(sec, st, sv)
 		case "[basic explain]":
 			detail.BasicExplain = strings.ReplaceAll(pvf.SectionString(sec, st, sv), "\\n", "\n")
 		case "[detail explain]":
@@ -343,6 +348,10 @@ func ParseItemDetail(summary ItemSummary, raw []byte, st *pvf.StringTable, sv *p
 		case "[set item master]":
 			if ints := pvf.SectionInts(sec); len(ints) > 0 && ints[0] > 0 {
 				detail.SetItemMaster = ints[0]
+			}
+		case "[creature species]":
+			if ints := pvf.SectionInts(sec); len(ints) > 0 && ints[0] > 0 {
+				detail.CreatureSpecies = ints[0]
 			}
 		case "[skill levelup]":
 
@@ -443,15 +452,30 @@ func ParseItemDetail(summary ItemSummary, raw []byte, st *pvf.StringTable, sv *p
 				detail.Dialogs = append(detail.Dialogs, msg)
 			}
 		default:
-			if sp, ok := LookupStatSpec(sec.Name); ok {
-				if sf, ok := buildStatField(sp, sec); ok {
-					if sp.Base {
-						detail.BaseStats = append(detail.BaseStats, sf)
-					} else {
-						detail.ExtraStats = append(detail.ExtraStats, sf)
+			if detail.Summary.Category != CategoryCreature {
+				if sp, ok := LookupStatSpec(sec.Name); ok {
+					if sf, ok := buildStatField(sp, sec); ok {
+						if sp.Base {
+							detail.BaseStats = append(detail.BaseStats, sf)
+						} else {
+							detail.ExtraStats = append(detail.ExtraStats, sf)
+						}
 					}
 				}
 			}
+		}
+	}
+
+	if detail.Summary.Category == CategoryCreature {
+		detail.Creature = parseCreatureInfo(detail.Summary.Path, secs, st, sv)
+	}
+
+	if IsArmorEquipType(detail.Summary.EquipType) {
+		if hasSubType {
+			detail.ArmorType = TranslateArmorType(detail.SubType)
+		}
+		if detail.ArmorType == "" && itemGroupName != "" {
+			detail.ArmorType = ArmorTypeFromItemGroup(itemGroupName)
 		}
 	}
 
@@ -625,6 +649,50 @@ func TranslateEquipType(tag string) string {
 		return "鞋子装扮"
 	default:
 		return strings.Trim(tag, "[]")
+	}
+}
+
+func IsArmorEquipType(tag string) bool {
+	switch strings.ToLower(strings.TrimSpace(tag)) {
+	case "[coat]", "[pants]", "[shoulder]", "[waist]", "[shoes]":
+		return true
+	default:
+		return false
+	}
+}
+
+func TranslateArmorType(subType int) string {
+	switch subType {
+	case 0:
+		return "布甲"
+	case 1:
+		return "皮甲"
+	case 2:
+		return "轻甲"
+	case 3:
+		return "重甲"
+	case 4:
+		return "板甲"
+	default:
+		return ""
+	}
+}
+
+func ArmorTypeFromItemGroup(group string) string {
+	g := strings.ToLower(strings.TrimSpace(group))
+	switch {
+	case g == "cloth" || strings.HasPrefix(g, "cl "):
+		return "布甲"
+	case g == "leather" || strings.HasPrefix(g, "lt "):
+		return "皮甲"
+	case g == "larmor" || strings.HasPrefix(g, "la "):
+		return "轻甲"
+	case g == "harmor" || strings.HasPrefix(g, "ha "):
+		return "重甲"
+	case g == "plate" || strings.HasPrefix(g, "mt "):
+		return "板甲"
+	default:
+		return ""
 	}
 }
 

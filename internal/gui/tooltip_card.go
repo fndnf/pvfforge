@@ -26,6 +26,7 @@ type cardState struct {
 	showAllTrigs  *ui.Signal[bool]
 	showAllSkills *ui.Signal[bool]
 	showAllTags   *ui.Signal[bool]
+	creMotion     *ui.Signal[string]
 }
 
 func newCardState() cardState {
@@ -34,6 +35,7 @@ func newCardState() cardState {
 		adding: ui.NewSignal(false), filter: ui.NewSignal(""),
 		effScope: ui.NewSignal(0), showAllTrigs: ui.NewSignal(false),
 		showAllSkills: ui.NewSignal(false), showAllTags: ui.NewSignal(false),
+		creMotion: ui.NewSignal(""),
 	}
 }
 
@@ -137,7 +139,19 @@ func itemCard(tip *presenter.TooltipView, icon *ui.Bitmap, iconNote string, ed *
 				})
 				if f.Section == "[rarity]" {
 					fact("类型", tip.EquipTypeLabel)
+					fact("护甲类型", tip.ArmorTypeLabel)
 					fact("交易", tip.AttachTypeLabel)
+					if tip.CreatureSpecies > 0 {
+						label := fmt.Sprintf("#%d", tip.CreatureSpecies)
+						if tip.CreatureSpeciesName != "" {
+							label = fmt.Sprintf("%s (#%d)", tip.CreatureSpeciesName, tip.CreatureSpecies)
+						}
+						if ed != nil && tip.CreatureSpeciesPath != "" {
+							factLink("宠物本体", label, tip.CreatureSpeciesPath, ed)
+						} else {
+							fact("宠物本体", label)
+						}
+					}
 				}
 			}
 			fact("可用职业", strings.Join(tip.UsableJobs, "、"))
@@ -147,6 +161,9 @@ func itemCard(tip *presenter.TooltipView, icon *ui.Bitmap, iconNote string, ed *
 			fact("冷却时间", numberOr(tip.CoolTime, "", " ms"))
 			for _, row := range tip.InfoRows {
 				fact(row.Label, row.Value)
+			}
+			if cre := tip.Creature; cre != nil {
+				creatureFacts(cre, ed)
 			}
 
 			for _, g := range []string{presenter.GroupBase, presenter.GroupExtra} {
@@ -202,6 +219,10 @@ func itemCard(tip *presenter.TooltipView, icon *ui.Bitmap, iconNote string, ed *
 					}
 					packageLine(p)
 				}
+			}
+			if tip.Creature != nil && len(tip.Creature.Skills) > 0 {
+				section()
+				creatureSkillsBlock(tip.Creature.Skills, ed)
 			}
 			detailShown := false
 			for _, f := range tip.Fields(presenter.GroupExplain) {
@@ -299,6 +320,131 @@ func fact(label, value string) {
 		return
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Padding(2, 6), s.Align(s.Start)).Children(func() { pair(label, value, s.Palette.Text, true) })
+}
+
+func factLink(label, value, targetPath string, ed *cardEditor) {
+	if value == "" {
+		return
+	}
+	ui.Row().Style(s.Width(s.Fill), s.Padding(2, 6), s.Align(s.Center)).Children(func() {
+		ui.Text(label).Style(stMuted, s.Width(112), s.NoShrink(true))
+		ui.ButtonBase().Label("跳转到"+value).Tooltip(targetPath).OnClick(func() { ed.a.choose(targetPath) }).Style(
+			s.Grow(1), s.MinWidth(0), s.Padding(1, 4), s.Radius(3), s.Justify(s.Start), s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(s.RGBA(255, 255, 255, 0.08)))).Children(func() {
+			ui.Text(value + " →").Style(s.TextColor(colLink), s.FontWeight(s.Medium), stOneLine)
+		})
+	})
+}
+
+func creatureFacts(cre *domain.CreatureInfo, ed *cardEditor) {
+	if cre.StartLevel > 0 || cre.MaxLevel > 0 {
+		if cre.MaxLevel > 0 && cre.StartLevel != cre.MaxLevel {
+			fact("等级范围", fmt.Sprintf("Lv.%d ~ Lv.%d", cre.StartLevel, cre.MaxLevel))
+		} else {
+			lv := cre.MaxLevel
+			if lv == 0 {
+				lv = cre.StartLevel
+			}
+			fact("等级", fmt.Sprintf("Lv.%d", lv))
+		}
+	}
+	if cre.PermissionLevel > 0 {
+		fact("穿戴等级", fmt.Sprintf("Lv.%d 以上可以使用", cre.PermissionLevel))
+	}
+	if cre.ParentMaxLevel > 0 && cre.ParentMaxLevel != cre.MaxLevel {
+		fact("进化上限", fmt.Sprintf("Lv.%d", cre.ParentMaxLevel))
+	}
+	if cre.LearnOverSkillLevel > 0 {
+		fact("终结技等级", fmt.Sprintf("Lv.%d", cre.LearnOverSkillLevel))
+	}
+	if len(cre.ArtifactSlots) > 0 {
+		fact("装备槽位", strings.Join(cre.ArtifactSlots, " / "))
+	}
+	if len(cre.MoveSpeed) > 0 {
+		fact("移动速度", domain.FormatIntList(cre.MoveSpeed, " / "))
+	}
+	if len(cre.Width) >= 2 {
+		v := fmt.Sprintf("%d × %d", cre.Width[0], cre.Width[1])
+		if cre.FloatingHeight != 0 {
+			v += fmt.Sprintf(" · 浮空 %d", cre.FloatingHeight)
+		}
+		fact("碰撞体型", v)
+	} else if cre.FloatingHeight != 0 {
+		fact("浮空高度", fmt.Sprint(cre.FloatingHeight))
+	}
+	if cre.Gravity > 0 {
+		fact("重力", fmt.Sprint(cre.Gravity))
+	}
+	if cre.EvolutionCreatureID > 0 {
+		label := fmt.Sprintf("#%d", cre.EvolutionCreatureID)
+		if cre.EvolutionName != "" {
+			label = fmt.Sprintf("%s (#%d)", cre.EvolutionName, cre.EvolutionCreatureID)
+		}
+		if ed != nil && cre.EvolutionPath != "" {
+			factLink("进化目标", label, cre.EvolutionPath, ed)
+		} else {
+			fact("进化目标", label)
+		}
+	}
+}
+
+func cleanPercentEscapes(s string) string {
+	for strings.Contains(s, "%%") {
+		s = strings.ReplaceAll(s, "%%", "%")
+	}
+	return s
+}
+
+func creatureSkillsBlock(skills []domain.CreatureSkill, ed *cardEditor) {
+	plain(fmt.Sprintf("宠物技能（%d）", len(skills)), s.Palette.TextMuted)
+	ui.Column().Style(s.Width(s.Fill), s.Padding(2, 6), s.Gap(8)).Children(func() {
+		for _, sk := range skills {
+			skill := sk
+			ui.Column().Style(s.Width(s.Fill), s.Padding(8, 10), s.Radius(5), s.Gap(4),
+				s.Background(s.RGBA(255, 255, 255, 0.03)), s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.06))).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
+					if skill.Type != "" {
+						c := s.Hex("#68D5ED")
+						if strings.EqualFold(skill.RawType, "over skill") {
+							c = s.Hex("#FFB400")
+						}
+						tag(skill.Type, c)
+					}
+					title := skill.Name
+					if title == "" {
+						title = "未命名技能"
+					}
+					ui.Text(title).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(colValue), s.Grow(1), s.MinWidth(0))
+				})
+				var meta []string
+				if skill.LearnLevel > 0 {
+					meta = append(meta, fmt.Sprintf("习得 Lv.%d", skill.LearnLevel))
+				}
+				if cd := domain.FormatCreatureCooldown(skill.RecoveryTime); cd != "" {
+					meta = append(meta, "冷却 "+cd)
+				}
+				if skill.MP > 0 {
+					meta = append(meta, fmt.Sprintf("MP %d", skill.MP))
+				}
+				if len(meta) > 0 {
+					ui.Text(strings.Join(meta, " · ")).Style(s.FontSize(11), stMuted)
+				}
+				if skill.Explain != "" {
+					ui.Text(cleanPercentEscapes(skill.Explain)).Style(s.Width(s.Fill), s.FontSize(12), s.LineHeight(1.55), s.TextColor(s.Hex("#8FD3FF")))
+				}
+				if ed != nil && (skill.SkillInfo != "" || skill.AttackInfo != "") {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
+						if skill.SkillInfo != "" {
+							refJumpButton("查看技能脚本 →", skill.SkillInfo, ed)
+						}
+						if skill.AttackInfo != "" {
+							refJumpButton("查看攻击判定 →", skill.AttackInfo, ed)
+						}
+					})
+				}
+			})
+		}
+	})
 }
 
 func plain(text string, c s.Color) {
@@ -587,17 +733,164 @@ func (ed *cardEditor) addAttribute(tip *presenter.TooltipView) {
 	})
 }
 
+func hasPlayableMotion(cre *domain.CreatureInfo) bool {
+	if cre == nil {
+		return false
+	}
+	for _, m := range cre.Motions {
+		if m.Path != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func sideColumn(it *presenter.ItemView, ed *cardEditor) {
 	eff := it.Tooltip.Effects
+	cre := it.Tooltip.Creature
 	hasEffects := eff != nil && !eff.Empty()
-	if !hasEffects {
+	hasCreature := cre != nil && (hasPlayableMotion(cre) || len(cre.LinkedItems) > 0)
+	if !hasEffects && !hasCreature {
 		fileFacts(it, ed, false)
 		return
 	}
 	ui.Column().Style(s.Grow(1), s.Basis(400), s.MinWidth(320), s.MaxWidth(520), s.Gap(16)).Children(func() {
-		effectsPanel(eff, ed)
+		if hasCreature {
+			creaturePanel(cre, ed)
+		}
+		if hasEffects {
+			effectsPanel(eff, ed)
+		}
 		fileFacts(it, ed, true)
 	})
+}
+
+func creaturePanel(cre *domain.CreatureInfo, ed *cardEditor) {
+	if hasPlayableMotion(cre) && ed != nil {
+		pl, st := ed.d.ani, ed.d.card
+		ui.OnCleanup(pl.pause)
+		ui.Column().Label("宠物动作预览").Style(
+			s.Width(s.Fill), s.Background(colCard), s.BorderWidth(1), s.BorderColor(colCardLine),
+			s.Radius(6), s.Padding(12), s.Gap(10),
+		).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+				ui.Column().Style(s.Gap(1)).Children(func() {
+					ui.Text("宠物动作预览").Style(s.FontSize(14), s.FontWeight(s.Semibold))
+					ui.Text("切换待机、移动与技能动画，点击播放查看帧动画").Style(s.FontSize(11), stMuted)
+				})
+				ui.DynamicOn(st.creMotion.Get, func(cur string) {
+					if cur != "" {
+						refJumpButton("打开 ANI →", cur, ed)
+					}
+				})
+			})
+
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
+				for _, m := range cre.Motions {
+					if m.Path == "" {
+						continue
+					}
+					motion := m
+					on := func() bool { return st.creMotion.Get() == motion.Path }
+					ui.ButtonBase().Label("动作 "+motion.Kind).Tooltip(motion.Path).OnClick(func() {
+						st.creMotion.Set(motion.Path)
+						pl.origin.Set(false)
+						pl.loop.Set(true)
+						pl.loadFile(motion.Path)
+					}).AccessSelected(on).Style(
+						s.Padding(3, 9), s.Radius(4), s.BorderWidth(1), s.BorderColor(colCardLine),
+						s.Cursor(s.CursorPointer), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.08))),
+						s.When(on, s.Background(colSelected), s.BorderColor(colLink)),
+					).Children(func() {
+						ui.Text(motion.Kind).Style(s.FontSize(12), s.NoWrap(true), s.When(on, s.FontWeight(s.Semibold)))
+					})
+				}
+			})
+
+			type aniState struct {
+				view *presenter.ANIView
+				err  string
+			}
+			ui.DynamicOn(func() aniState { return aniState{pl.view.Get(), pl.err.Get()} }, func(as aniState) {
+				if as.err != "" {
+					ui.Text("动画加载失败："+as.err).Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
+					return
+				}
+				v := as.view
+				if v == nil {
+					ui.Row().Style(s.Width(s.Fill), s.Height(180), s.Align(s.Center), s.Justify(s.Center),
+						s.Background(s.Hex("#0B0D12")), s.Radius(4), s.BorderWidth(1), s.BorderColor(colCardLine)).Children(func() {
+						ui.Spinner()
+					})
+					return
+				}
+				if v.Note != "" {
+					ui.Text(v.Note).Style(s.FontSize(11), s.TextColor(s.Palette.Warning))
+				}
+				pl.inlineStage(180)
+				n := len(v.Anim.Frames)
+				ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
+					ui.Button("上一帧").Disabled(n < 2).OnClick(func() { pl.step(-1) }).Style(s.FontSize(12), s.Padding(3, 8))
+					ui.PrimaryButton(func() string {
+						if pl.playing.Get() {
+							return "暂停"
+						}
+						return "播放"
+					}).Disabled(n < 2).OnClick(func() {
+						if pl.playing.Peek() {
+							pl.pause()
+						} else {
+							pl.play()
+						}
+					}).Style(s.FontSize(12), s.Padding(3, 10), s.MinWidth(56))
+					ui.Button("下一帧").Disabled(n < 2).OnClick(func() { pl.step(1) }).Style(s.FontSize(12), s.Padding(3, 8))
+					ui.Text(func() string {
+						i := pl.frame.Get()
+						if i >= n {
+							return "无帧"
+						}
+						return fmt.Sprintf("%d / %d · %dms", i+1, n, aniDelay(v.Anim.Frames[i]).Milliseconds())
+					}).Style(stSmall, s.NoWrap(true))
+				})
+			})
+		})
+	}
+
+	if len(cre.LinkedItems) > 0 {
+		ui.Column().Label("关联宠物道具").Style(
+			s.Width(s.Fill), s.Background(colCard), s.BorderWidth(1), s.BorderColor(colCardLine),
+			s.Radius(6), s.Padding(12), s.Gap(8),
+		).Children(func() {
+			ui.Column().Style(s.Gap(1)).Children(func() {
+				ui.Text(fmt.Sprintf("关联宠物道具（%d）", len(cre.LinkedItems))).Style(s.FontSize(14), s.FontWeight(s.Semibold))
+				ui.Text("查看对应的宠物装备属性、品级、图标与特效").Style(s.FontSize(11), stMuted)
+			})
+			for _, item := range cre.LinkedItems {
+				link := item
+				rar := domain.RarityMeta(link.Rarity)
+				name := link.Name
+				if name == "" {
+					name = fmt.Sprintf("道具 #%d", link.Code)
+				}
+				renderRow := func() {
+					ui.Text(name).Style(s.Grow(1), stOneLine, s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(rarityColor(rar.Color)))
+					if link.IsEgg {
+						tag("宠物蛋", s.Hex("#F2D388"))
+					}
+					ui.Text(fmt.Sprintf("#%d", link.Code)).Style(stMono, s.FontSize(11), stMuted, s.NoWrap(true))
+				}
+				if ed != nil && link.Path != "" {
+					ui.ButtonBase().Label("查看"+name).Tooltip(link.Path).OnClick(func() { ed.a.choose(link.Path) }).Style(
+						s.Width(s.Fill), s.Padding(5, 8), s.Radius(4), s.Gap(8), s.Align(s.Center),
+						s.Background(s.RGBA(255, 255, 255, 0.03)), s.Cursor(s.CursorPointer),
+						s.Hover(s.Background(s.RGBA(255, 255, 255, 0.08)))).Children(renderRow)
+				} else {
+					ui.Row().Style(s.Width(s.Fill), s.Padding(5, 8), s.Radius(4), s.Gap(8), s.Align(s.Center),
+						s.Background(s.RGBA(255, 255, 255, 0.03))).Children(renderRow)
+				}
+			}
+		})
+	}
 }
 
 func effectsPanel(eff *domain.EffectBundle, ed *cardEditor) {

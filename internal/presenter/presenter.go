@@ -1,6 +1,7 @@
 package presenter
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"image"
@@ -32,13 +33,14 @@ type Presenter struct {
 
 	kbMu sync.RWMutex
 
-	idxMu      sync.Mutex
-	idx        *index.Index
-	fresh      map[string]domain.ItemSummary
-	partSets   map[int]*domain.PartSetDef
-	skillHints map[string]domain.SkillColumnHints
-	apcNames   map[string]string
-	apdNotes   map[string]string
+	idxMu         sync.Mutex
+	idx           *index.Index
+	fresh         map[string]domain.ItemSummary
+	partSets      map[int]*domain.PartSetDef
+	creatureLinks map[int32][]domain.CreatureLink
+	skillHints    map[string]domain.SkillColumnHints
+	apcNames      map[string]string
+	apdNotes      map[string]string
 }
 
 func New(svc *app.Service) *Presenter {
@@ -67,7 +69,7 @@ func (p *Presenter) closeViews() {
 func (p *Presenter) resetIndex() {
 	p.idxMu.Lock()
 	defer p.idxMu.Unlock()
-	p.idx, p.fresh, p.partSets = nil, map[string]domain.ItemSummary{}, nil
+	p.idx, p.fresh, p.partSets, p.creatureLinks = nil, map[string]domain.ItemSummary{}, nil, nil
 	p.skillHints, p.apcNames, p.apdNotes = nil, nil, nil
 }
 
@@ -268,6 +270,7 @@ func (p *Presenter) buildIndex(ws *workspace.Workspace) error {
 	p.idxMu.Lock()
 	defer p.idxMu.Unlock()
 	p.idx = idx
+	p.creatureLinks = nil
 	p.skillHints, p.apcNames, p.apdNotes = nil, nil, nil
 
 	for k, v := range before {
@@ -534,6 +537,7 @@ func (p *Presenter) detail(ws *workspace.Workspace, norm string, raw []byte) dom
 	}
 	d := domain.ParseItemDetail(sum, raw, ws.StringTable(), ws.StringView())
 	if idx == nil {
+		p.hydrateCreature(ws, nil, &d)
 		return d
 	}
 	for i := range d.PackageItems {
@@ -546,6 +550,7 @@ func (p *Presenter) detail(ws *workspace.Workspace, norm string, raw []byte) dom
 	}
 	p.hydrateEffects(ws, idx, d.Effects)
 	p.resolveSetInfo(ws, idx, &d)
+	p.hydrateCreature(ws, idx, &d)
 	return d
 }
 
@@ -951,6 +956,178 @@ func (p *Presenter) hydrateSetInfo(ws *workspace.Workspace, idx *index.Index, in
 	}
 }
 
+func (p *Presenter) hydrateCreature(ws *workspace.Workspace, idx *index.Index, d *domain.ItemDetail) {
+	if d.CreatureSpecies > 0 && idx != nil {
+		if matches := idx.LookupByCode(d.CreatureSpecies, domain.CategoryCreature); len(matches) > 0 {
+			d.CreatureSpeciesName = matches[0].Name
+			d.CreatureSpeciesPath = matches[0].Path
+		}
+	}
+	cre := d.Creature
+	if cre == nil {
+		return
+	}
+
+	resolveExisting := func(resolved, rel string) string {
+		if resolved != "" && ws.Has(resolved) {
+			return resolved
+		}
+		if alt := pvf.NormalizePath(strings.ReplaceAll(strings.TrimSpace(rel), `\`, "/")); alt != "" && ws.Has(alt) {
+			return alt
+		}
+		return ""
+	}
+	for i := range cre.Motions {
+		cre.Motions[i].Path = resolveExisting(cre.Motions[i].Path, cre.Motions[i].RelPath)
+	}
+	for i := range cre.Skills {
+		cre.Skills[i].MotionPath = resolveExisting(cre.Skills[i].MotionPath, cre.Skills[i].MotionRel)
+		cre.Skills[i].SkillInfo = resolveExisting(cre.Skills[i].SkillInfo, cre.Skills[i].SkillInfoRel)
+		cre.Skills[i].AttackInfo = resolveExisting(cre.Skills[i].AttackInfo, cre.Skills[i].AttackRel)
+	}
+
+	if cre.EvolutionCreatureID > 0 && idx != nil {
+		if matches := idx.LookupByCode(cre.EvolutionCreatureID, domain.CategoryCreature); len(matches) > 0 {
+			cre.EvolutionName = matches[0].Name
+			cre.EvolutionPath = matches[0].Path
+		}
+	}
+
+	if d.Summary.Code > 0 && idx != nil {
+		links := p.getCreatureLinks(ws, idx)
+		if items := links[d.Summary.Code]; len(items) > 0 {
+			cre.LinkedItems = slices.Clone(items)
+		}
+	}
+
+	if d.Summary.IconPath == "" {
+		p.resolveCreatureIcon(ws, d)
+	}
+}
+
+func (p *Presenter) getCreatureLinks(ws *workspace.Workspace, idx *index.Index) map[int32][]domain.CreatureLink {
+	p.idxMu.Lock()
+	tbl := p.creatureLinks
+	p.idxMu.Unlock()
+	if tbl != nil {
+		return tbl
+	}
+	tbl = map[int32][]domain.CreatureLink{}
+	res := idx.Search(index.SearchQuery{Category: domain.CategoryEquipment, EquipType: "[creature]", Limit: 5000})
+	st := ws.StringTable()
+	for _, it := range res.Items {
+		if !strings.EqualFold(strings.TrimSpace(it.EquipType), "[creature]") {
+			continue
+		}
+		raw, err := ws.ReadFile(it.Path)
+		if err != nil || !pvf.IsBinaryScript(raw) {
+			continue
+		}
+		tokens, err := pvf.DecodeTokens(raw)
+		if err != nil {
+			continue
+		}
+		var species int32
+		var subType int32
+		for i := 0; i < len(tokens); i++ {
+			if tokens[i].Type != pvf.TokenSection {
+				continue
+			}
+			secName, ok := st.Get(int(tokens[i].Value))
+			if !ok {
+				continue
+			}
+			switch secName {
+			case "[creature species]":
+				if i+1 < len(tokens) && tokens[i+1].Type == pvf.TokenInt {
+					species = tokens[i+1].Int32()
+					i++
+				}
+			case "[sub type]":
+				if i+1 < len(tokens) && tokens[i+1].Type == pvf.TokenInt {
+					subType = tokens[i+1].Int32()
+					i++
+				}
+			}
+		}
+		if species <= 0 {
+			continue
+		}
+		tbl[species] = append(tbl[species], domain.CreatureLink{
+			Code:      it.Code,
+			Name:      it.Name,
+			Path:      it.Path,
+			Rarity:    it.Rarity,
+			IconPath:  it.IconPath,
+			IconIndex: it.IconIndex,
+			IsEgg:     subType != 0,
+		})
+	}
+	for code := range tbl {
+		slices.SortFunc(tbl[code], func(a, b domain.CreatureLink) int {
+			if a.IsEgg != b.IsEgg {
+				if !a.IsEgg {
+					return -1
+				}
+				return 1
+			}
+			return cmp.Compare(a.Code, b.Code)
+		})
+	}
+	p.idxMu.Lock()
+	p.creatureLinks = tbl
+	p.idxMu.Unlock()
+	return tbl
+}
+
+func (p *Presenter) resolveCreatureIcon(ws *workspace.Workspace, d *domain.ItemDetail) {
+	cre := d.Creature
+	if cre == nil {
+		return
+	}
+	packs := p.packs()
+	var fallbackPath string
+	var fallbackIdx int
+	for _, m := range cre.Motions {
+		if m.Path == "" {
+			continue
+		}
+		raw, err := ws.ReadFile(m.Path)
+		if err != nil {
+			continue
+		}
+		anim, err := domain.ParseANI(raw, ws.StringTable(), ws.StringView(), ws.Encoding())
+		if err != nil {
+			continue
+		}
+		for _, f := range anim.Frames {
+			if f.ImagePath == "" {
+				continue
+			}
+			if fallbackPath == "" {
+				fallbackPath, fallbackIdx = f.ImagePath, f.ImageIndex
+			}
+			if packs == nil {
+				d.Summary.IconPath, d.Summary.IconIndex = f.ImagePath, f.ImageIndex
+				return
+			}
+			if img, _, err := p.svc.GetIcon(f.ImagePath, f.ImageIndex); err == nil && img != nil && !img.Rect.Empty() {
+				d.Summary.IconPath, d.Summary.IconIndex = f.ImagePath, f.ImageIndex
+				return
+			}
+		}
+	}
+	for _, link := range cre.LinkedItems {
+		if link.IconPath != "" {
+			d.Summary.IconPath, d.Summary.IconIndex = link.IconPath, link.IconIndex
+			return
+		}
+	}
+	if fallbackPath != "" {
+		d.Summary.IconPath, d.Summary.IconIndex = fallbackPath, fallbackIdx
+	}
+}
+
 func (p *Presenter) icon(tip TooltipView) (*image.NRGBA, string) {
 	if tip.IconPath == "" {
 		return nil, ""
@@ -1131,6 +1308,9 @@ func (p *Presenter) noteFresh(ws *workspace.Workspace, norm string) {
 	delete(p.skillHints, norm)
 	delete(p.apcNames, norm)
 	delete(p.apdNotes, norm)
+	if strings.HasSuffix(norm, ".equ") {
+		p.creatureLinks = nil
+	}
 	p.idxMu.Unlock()
 	raw, err := ws.ReadFile(norm)
 	if err != nil {

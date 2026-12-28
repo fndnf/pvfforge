@@ -139,6 +139,7 @@ type ItemDetail struct {
 	Durability    int          `json:"durability,omitempty"`
 	CoolTime      int          `json:"cool_time,omitempty"`
 	SubType       int          `json:"sub_type,omitempty"`
+	ArmorType     string       `json:"armor_type,omitempty"`
 	BaseStats     []StatField  `json:"base_stats,omitempty"`
 	ExtraStats    []StatField  `json:"extra_stats,omitempty"`
 	SkillBonuses  []SkillBonus `json:"skill_bonuses,omitempty"`
@@ -149,9 +150,13 @@ type ItemDetail struct {
 	SetName       string        `json:"set_name,omitempty"`
 	SetPartIndex  int           `json:"set_part_index,omitempty"`
 	SetItemMaster int32         `json:"set_item_master,omitempty"`
-	SetInfo       *SetInfo      `json:"set_info,omitempty"`
-	Effects       *EffectBundle `json:"effects,omitempty"`
-	PackageItems  []PackageRow  `json:"package_items,omitempty"`
+	SetInfo             *SetInfo      `json:"set_info,omitempty"`
+	Effects             *EffectBundle `json:"effects,omitempty"`
+	Creature            *CreatureInfo `json:"creature,omitempty"`
+	CreatureSpecies     int32         `json:"creature_species,omitempty"`
+	CreatureSpeciesName string        `json:"creature_species_name,omitempty"`
+	CreatureSpeciesPath string        `json:"creature_species_path,omitempty"`
+	PackageItems        []PackageRow  `json:"package_items,omitempty"`
 	FieldName     string       `json:"field_name,omitempty"`
 	QuestSpeech   string       `json:"quest_speech,omitempty"`
 	InfoRows      []InfoRow    `json:"info_rows,omitempty"`

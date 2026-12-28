@@ -103,11 +103,23 @@ func newDocAniPlayer(a *App, file string) *docAniPlayer {
 }
 
 func (pl *docAniPlayer) load() {
+	pl.loadWith(false)
+}
+
+func (pl *docAniPlayer) loadFile(file string) {
+	wasPlaying := pl.playing.Peek()
+	pl.pause()
+	pl.file = file
+	pl.frame.Set(0)
+	pl.loadWith(wasPlaying)
+}
+
+func (pl *docAniPlayer) loadWith(autoPlay bool) {
 	pl.pause()
 	pl.seq++
-	seq, p := pl.seq, pl.a.p
+	seq, p, file := pl.seq, pl.a.p, pl.file
 	pl.a.bg(func() func() {
-		v, err := p.LoadANI(pl.file)
+		v, err := p.LoadANI(file)
 		var world image.Rectangle
 		if err == nil {
 			world = aniWorld(v)
@@ -129,6 +141,9 @@ func (pl *docAniPlayer) load() {
 			pl.shot.Set(nil)
 			pl.view.Set(v)
 			pl.show(min(pl.frame.Peek(), max(len(v.Anim.Frames)-1, 0)))
+			if autoPlay && len(v.Anim.Frames) >= 2 {
+				pl.play()
+			}
 		}
 	})
 }
@@ -315,8 +330,23 @@ func (pl *docAniPlayer) tab() {
 }
 
 func (pl *docAniPlayer) stage() {
+	pl.stageWith(0)
+}
+
+func (pl *docAniPlayer) inlineStage(height float32) {
+	pl.stageWith(height)
+}
+
+func (pl *docAniPlayer) stageWith(height float32) {
 	var ground *ui.Canvas
-	el := ui.Box().Label("动画画面").Style(stGrow, s.MinHeight(140), s.Overflow(s.Clip))
+	attrs := []s.Attr{s.Overflow(s.Clip)}
+	if height > 0 {
+		attrs = append(attrs, s.Width(s.Fill), s.Height(height), s.NoShrink(true), s.Radius(4),
+			s.BorderWidth(1), s.BorderColor(colCardLine))
+	} else {
+		attrs = append(attrs, stGrow, s.MinHeight(140))
+	}
+	el := ui.Box().Label("动画画面").Style(attrs...)
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W < 1 || r.H < 1 {
 			return

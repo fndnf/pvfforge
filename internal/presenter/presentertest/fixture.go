@@ -38,7 +38,7 @@ const SwordText = "#PVF_File\r\n[name]\r\n`无影剑-艾雷诺`\r\n[name2]\r\n`A
 var scripts = map[string]string{
 	Sword: SwordText,
 	Coat: "#PVF_File\r\n[name]\r\n`羊毛背心`\r\n[rarity]\r\n0\r\n[minimum level]\r\n5\r\n[equipment type]\r\n`[coat]`\r\n" +
-		"[equipment physical defense]\r\n120\t110\r\n",
+		"[sub type]\r\n0\r\n[equipment physical defense]\r\n120\t110\r\n",
 	Gift: "#PVF_File\r\n[name]\r\n`冒险家礼盒`\r\n[rarity]\r\n2\r\n[stackable type]\r\n`[booster]`\t1\r\n" +
 		"[package data]\r\n20001\t1\t30002\t5\r\n[/package data]\r\n[basic explain]\r\n`打开后获得道具`\r\n",
 	Potion:                 "#PVF_File\r\n[name]\r\n`体力药水`\r\n[rarity]\r\n1\r\n[stackable type]\r\n`[waste]`\t1\r\n",

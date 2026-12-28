@@ -208,10 +208,16 @@ func TestBrowseAndIcon(t *testing.T) {
 	h.wants("装备", "道具/礼盒", "技能", "怪物", "NPC", "商店", "任务", "副本", "地图", "宠物", "20001", "2 项")
 	h.click("无影剑-艾雷诺")
 	h.wants("物理攻击力", "520", "攻击速度", "Lv.50", "攻击时有 3% 的几率施放裂波斩", "传说中看不见剑身的光剑", "里·鬼剑术", fx.Sword)
+	h.lacks("护甲类型")
 	if _, ok := h.Find("物品图标"); !ok {
 		t.Error("no icon")
 	}
 	h.shot("preview")
+
+	h.click("羊毛背心")
+	h.wants("上衣", "护甲类型", "布甲")
+	h.click("无影剑-艾雷诺")
+	h.wants("物理攻击力")
 
 	h.fill("搜索物品", "羊毛")
 	h.settle()
@@ -731,4 +737,65 @@ func TestEmbeddedServerLANAndReadOnly(t *testing.T) {
 	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("read-only write status = %d, want 403", resp.StatusCode)
 	}
+}
+
+func TestCreatureGUI(t *testing.T) {
+	h := start(t, true)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := h.p.SaveScriptText("creature/creature.lst", "#PVF_File\r\n11165\t`sd/mage.cre`\r\n")
+	must(err)
+	_, err = h.p.SaveScriptText("creature/sd/animation/stand.ani",
+		"#PVF_File\r\n[LOOP]\r\n1\r\n[FRAME MAX]\r\n2\r\n"+
+			"[FRAME000]\r\n\t[IMAGE]\r\n\t\t`Item/Weapon/sword.img`\t1\r\n\t[DELAY]\r\n\t\t100\r\n"+
+			"[FRAME001]\r\n\t[IMAGE]\r\n\t\t`Item/Weapon/sword.img`\t0\r\n\t[DELAY]\r\n\t\t100\r\n")
+	must(err)
+	_, err = h.p.SaveScriptText("creature/sd/animation/walk.ani",
+		"#PVF_File\r\n[LOOP]\r\n1\r\n[FRAME MAX]\r\n1\r\n"+
+			"[FRAME000]\r\n\t[IMAGE]\r\n\t\t`Item/Weapon/sword.img`\t0\r\n\t[DELAY]\r\n\t\t100\r\n")
+	must(err)
+	_, err = h.p.SaveScriptText("creature/sd/mage.cre", "#PVF_File\r\n"+
+		"[name]\r\n`SD 女法師寵物`\r\n"+
+		"[move speed]\r\n286\t238\t114\t95\t70\r\n"+
+		"[start level]\r\n1\r\n[permission level]\r\n1\r\n[max level]\r\n50\r\n"+
+		"[artifact slot]\r\n`red`\r\n`blue`\r\n`green`\r\n[/artifact slot]\r\n"+
+		"[basic motion]\r\n`Animation/stand.ani`\r\n"+
+		"[walk motion]\r\n`Animation/walk.ani`\r\n"+
+		"[skill list]\r\n[skill node]\r\n0\r\n[skill type]\r\n`general skill`\r\n[skill name]\r\n`SD 世界的玩具`\r\n"+
+		"[skill explain]\r\n`解除所有异常状态。`\r\n[skill recovery time]\r\n60000\r\n[learn skill level]\r\n1\r\n[skill mp]\r\n10\r\n"+
+		"[/skill node]\r\n[/skill list]\r\n")
+	must(err)
+	_, err = h.p.SaveScriptText("equipment/creature/sd_mage.equ", "#PVF_File\r\n"+
+		"[name]\r\n`SD 女法師道具`\r\n[rarity]\r\n2\r\n[equipment type]\r\n`[creature]`\r\n0\r\n[sub type]\r\n0\r\n[creature species]\r\n11165\r\n")
+	must(err)
+	_, err = h.p.SaveScriptText("equipment/equipment.lst", "#PVF_File\r\n"+
+		"20001\t`character/swordman/weapon/sword.equ`\r\n"+
+		"20002\t`character/common/jacket/coat.equ`\r\n"+
+		"63202\t`creature/sd_mage.equ`\r\n")
+	must(err)
+	must(h.p.RefreshIndex())
+
+	h.a.choose("creature/sd/mage.cre")
+	h.settle()
+
+	h.wants("SD 女法師寵物", "Lv.1 ~ Lv.50", "红 / 蓝 / 绿", "286 / 238 / 114 / 95 / 70",
+		"宠物技能（1）", "普通技能", "SD 世界的玩具", "解除所有异常状态",
+		"宠物动作预览", "待机", "行走", "关联宠物道具（1）", "SD 女法師道具")
+	h.lacks("无图标", "+28.6%")
+	if _, ok := h.Find("物品图标"); !ok {
+		t.Error("expected creature sprite icon")
+	}
+	if _, ok := h.Find("动画画面"); !ok {
+		t.Error("expected inline creature animation stage")
+	}
+
+	h.click("动作 行走")
+	h.wants("1 / 1")
+
+	h.click("查看SD 女法師道具")
+	h.wants("宠物本体", "SD 女法師寵物 (#11165)")
 }

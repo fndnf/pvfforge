@@ -81,6 +81,7 @@ type TooltipView struct {
 	RarityColor     string          `json:"rarity_color"`
 	EquipType       string          `json:"equip_type,omitempty"`
 	EquipTypeLabel  string          `json:"equip_type_label,omitempty"`
+	ArmorTypeLabel  string          `json:"armor_type_label,omitempty"`
 	AttachType      string          `json:"attach_type,omitempty"`
 	AttachTypeLabel string          `json:"attach_type_label,omitempty"`
 	MinLevel        int             `json:"min_level"`
@@ -97,10 +98,14 @@ type TooltipView struct {
 	EditableFields []EditableField      `json:"editable_fields"`
 	SkillBonuses   []SkillBonusView     `json:"skill_bonuses,omitempty"`
 	PackageItems   []domain.PackageRow  `json:"package_items,omitempty"`
-	SetName        string               `json:"set_name,omitempty"`
-	Set            *domain.SetInfo      `json:"set,omitempty"`
-	Effects        *domain.EffectBundle `json:"effects,omitempty"`
-	BasicExplain   string               `json:"basic_explain,omitempty"`
+	SetName             string               `json:"set_name,omitempty"`
+	Set                 *domain.SetInfo      `json:"set,omitempty"`
+	Effects             *domain.EffectBundle `json:"effects,omitempty"`
+	Creature            *domain.CreatureInfo `json:"creature,omitempty"`
+	CreatureSpecies     int32                `json:"creature_species,omitempty"`
+	CreatureSpeciesName string               `json:"creature_species_name,omitempty"`
+	CreatureSpeciesPath string               `json:"creature_species_path,omitempty"`
+	BasicExplain        string               `json:"basic_explain,omitempty"`
 	DetailExplain  string              `json:"detail_explain,omitempty"`
 	FlavorText     string              `json:"flavor_text,omitempty"`
 	InfoRows       []domain.InfoRow    `json:"info_rows,omitempty"`
@@ -179,7 +184,8 @@ func BuildTooltipView(detail domain.ItemDetail) TooltipView {
 		Durability: detail.Durability, CoolTime: detail.CoolTime,
 		IconPath: sum.IconPath, IconIndex: sum.IconIndex,
 		PackageItems: slices.Clone(detail.PackageItems), SetName: detail.SetName, Set: detail.SetInfo,
-		Effects: detail.Effects,
+		Effects: detail.Effects, Creature: detail.Creature,
+		CreatureSpecies: detail.CreatureSpecies, CreatureSpeciesName: detail.CreatureSpeciesName, CreatureSpeciesPath: detail.CreatureSpeciesPath,
 		BasicExplain: detail.BasicExplain, DetailExplain: detail.DetailExplain, FlavorText: detail.FlavorText,
 		InfoRows: slices.Clone(detail.InfoRows), Dialogs: slices.Clone(detail.Dialogs),
 	}
@@ -205,6 +211,10 @@ func BuildTooltipView(detail domain.ItemDetail) TooltipView {
 	present := make(map[string]bool, len(detail.SectionNames))
 	for _, n := range detail.SectionNames {
 		present[n] = true
+	}
+	v.ArmorTypeLabel = detail.ArmorType
+	if v.ArmorTypeLabel == "" && present["[sub type]"] && domain.IsArmorEquipType(v.EquipType) {
+		v.ArmorTypeLabel = domain.TranslateArmorType(detail.SubType)
 	}
 	isItem := sum.Category == domain.CategoryEquipment || sum.Category == domain.CategoryStackable
 

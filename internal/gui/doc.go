@@ -106,6 +106,43 @@ func (d *doc) setItem(item *presenter.ItemView) {
 	d.item.Set(item)
 	d.rebase()
 	d.editor.sync(item)
+	d.syncCreatureMotion(item)
+}
+
+func (d *doc) syncCreatureMotion(item *presenter.ItemView) {
+	if item == nil || item.Tooltip == nil || item.Tooltip.Creature == nil {
+		return
+	}
+	motions := item.Tooltip.Creature.Motions
+	cur := d.card.creMotion.Peek()
+	valid := false
+	first := ""
+	for _, m := range motions {
+		if m.Path == "" {
+			continue
+		}
+		if first == "" {
+			first = m.Path
+		}
+		if m.Path == cur {
+			valid = true
+		}
+	}
+	target := cur
+	if !valid {
+		target = first
+	}
+	if target == "" {
+		return
+	}
+	d.ani.origin.Set(false)
+	d.ani.loop.Set(true)
+	if d.card.creMotion.Peek() != target {
+		d.card.creMotion.Set(target)
+	}
+	if d.ani.file != target || d.ani.view.Peek() == nil {
+		d.ani.loadFile(target)
+	}
 }
 
 func (d *doc) unsaved() bool { return d.buf.Modified() || d.editor.dirty.Peek() }
