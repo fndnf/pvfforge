@@ -35,6 +35,8 @@
 ### 5. 统一设置中心与内置实时 HTTP MCP 服务
 桌面端一键启动本地 Streamable HTTP MCP 服务，Claude Code / Cursor / T3 Code 等 AI Agent 与桌面端共享同一个内存工作区，Agent 修改实时同步到可视化预览与 Diff 审查界面。
 
+> **端到端实战案例**：查看 [一次自然语言对话完成 70 级端 1,437 个文件改档并一键推送上线](docs/showcase-70cap-rebalance.md)（含游戏实机验收截图与[脱敏完整对话实录](docs/showcase-70cap-transcript.md)）。
+
 ![设置与内置 MCP 服务](docs/images/05-settings-mcp.png)
 
 ---
@@ -207,6 +209,7 @@ pvfforge/
 
 ## 更多文档
 
+- [实战案例：70 级怀旧端全链路改档 Showcase](docs/showcase-70cap-rebalance.md) — AI 通过 MCP 批量改 1,437 个文件 + 推送 AradGate + 进游戏实机截图（附[脱敏完整对话实录](docs/showcase-70cap-transcript.md)）
 - [外部 HTTP API](docs/api.md) — REST API、pvfUtility 兼容接口与 `pvfforge serve`
 - [内置知识库维护说明](docs/kb.md) — 如何更新 `kb/` 纯文本源码并重新编译内置索引
 - [测试数据与环境变量说明](docs/testing.md) — 如何挂载本地 `Script.pvf` / `ImagePacks2` 跑完整集成回归测试
