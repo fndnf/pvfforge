@@ -1,4 +1,4 @@
-.PHONY: kb build build-darwin build-windows build-windows-arm64 release test test-race vet clean
+.PHONY: kb icon build build-darwin build-windows build-windows-arm64 release test test-race vet clean
 
 CGO_ENABLED := 0
 export CGO_ENABLED
@@ -8,6 +8,9 @@ LDFLAGS := -s -w -X pvfforge/internal/app.Version=$(VERSION)
 
 kb:
 	go generate ./internal/kb
+
+icon:
+	go run scripts/genicon.go
 
 build: build-darwin
 

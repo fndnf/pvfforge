@@ -25,14 +25,16 @@ build_darwin() {
   local pkg_dir="$STAGE_DIR/darwin-$arch"
   local app_dir="$pkg_dir/PvfForge.app"
   local macos_dir="$app_dir/Contents/MacOS"
+  local res_dir="$app_dir/Contents/Resources"
   local zip_path="$OUT_DIR/PvfForge-${VERSION}-darwin-${arch}.zip"
 
   echo "==> Building darwin/${arch} (${VERSION})..."
-  mkdir -p "$macos_dir"
+  mkdir -p "$macos_dir" "$res_dir"
   GOOS=darwin GOARCH="$arch" go build -trimpath \
     -ldflags "-s -w -X pvfforge/internal/app.Version=${VERSION}" \
     -o "$macos_dir/pvfforge" ./cmd/pvfforge
   chmod +x "$macos_dir/pvfforge"
+  cp "$ROOT_DIR/assets/icon/PvfForge.icns" "$res_dir/AppIcon.icns"
 
   cat > "$app_dir/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -43,6 +45,8 @@ build_darwin() {
   <string>zh_CN</string>
   <key>CFBundleExecutable</key>
   <string>pvfforge</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
   <string>io.github.fndnf.pvfforge</string>
   <key>CFBundleInfoDictionaryVersion</key>
