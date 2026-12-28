@@ -48,7 +48,7 @@ type Env struct {
 
 func New(t testing.TB) Env {
 	t.Helper()
-	for _, name := range []string{"PVF", "REF_PVF", "CLIENT_DIR", "KB_DIR", "SESSION_DIR", "ENCODING"} {
+	for _, name := range []string{"PVF", "REF_PVF", "CLIENT_DIR", "KB_DIR", "SESSION_DIR", "ENCODING", "ARADGATE_URL", "ARADGATE_TOKEN"} {
 		t.Setenv("PVFFORGE_"+name, "")
 	}
 	dir := filepath.Join(t.TempDir(), "測試 目錄")

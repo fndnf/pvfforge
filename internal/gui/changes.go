@@ -166,19 +166,22 @@ func (a *App) export() {
 	if a.busy() {
 		return
 	}
-	choose := func() {
+	a.confirmDrafts(func() {
 		suggested := a.p.SuggestedOutput(time.Now())
 		a.pick(func() (string, error) { return a.dialogs.SaveFile("导出新的 PVF", suggested, "PVF 文件", "pvf") },
 			func(dest string) { a.repack(dest, false) })
-	}
+	})
+}
+
+func (a *App) confirmDrafts(next func()) {
 	if drafts := a.drafts(); len(drafts) > 0 {
 		a.ask.Set(&question{
 			title: "有未保存的代码修改", detail: "以下文件的代码修改还没有保存到暂存，不会包含在导出的 PVF 中：\n" + listPaths(drafts, 8),
-			yes: "仍然继续", no: "取消", do: choose,
+			yes: "仍然继续", no: "取消", do: next,
 		})
 		return
 	}
-	choose()
+	next()
 }
 
 func (a *App) repack(dest string, force bool) {
@@ -237,6 +240,7 @@ func (a *App) changesView() {
 		ui.Show(a.saving, func() { ui.Spinner().Style(s.Width(14), s.Height(14)) })
 		ui.Button("校验暂存").OnClick(a.validate).Disabled(idle)
 		ui.Button("全部回滚").OnClick(a.rollbackAll).Disabled(idle).Style(s.TextColor(s.Palette.Danger))
+		ui.Button("重打包并推送到 AradGate").Tooltip("重打包后上传到 AradGate，并可立即部署、重启频道").OnClick(a.publish).Disabled(idle)
 		ui.PrimaryButton("安全重打包导出").Tooltip("写出一份新的 PVF，不覆盖原文件").OnClick(a.export).Disabled(idle)
 	})
 	ui.Show(none, func() {

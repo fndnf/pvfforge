@@ -48,6 +48,8 @@ type harness struct {
 
 func startWith(t *testing.T, cfg app.Config, cfgPath string) *harness {
 	t.Helper()
+	t.Setenv(app.EnvAradGateURL, "")
+	t.Setenv(app.EnvAradGateToken, "")
 	h := &harness{t: t, p: presenter.New(app.New(cfg, cfgPath)), dialogs: &fakeDialogs{}, cfg: cfg, cfgPath: cfgPath}
 	h.a = New(h.p, Resolve(cfg, Flags{}), h.dialogs)
 	h.Tester = ui.NewTesterWith(h.a.View, 1360, 860, ui.TesterOptions{Dark: true, ReduceMotion: true})
@@ -94,8 +96,17 @@ func (h *harness) settle() {
 	}
 }
 
+// reveal scrolls the page when the element is above or below the window.
+func (h *harness) reveal(name string) {
+	const height = 860
+	if r, ok := h.Find(name); ok && (r.Y < 0 || r.Y+r.H > height) {
+		h.Scroll(ui.Point{X: r.Center().X, Y: height / 2}, 0, r.Center().Y-height/2)
+	}
+}
+
 func (h *harness) click(name string) {
 	h.t.Helper()
+	h.reveal(name)
 	if err := h.Click(name); err != nil {
 		h.t.Fatalf("click %q: %v\nshown: %q", name, err, h.Texts())
 	}

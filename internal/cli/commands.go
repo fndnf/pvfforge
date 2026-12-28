@@ -457,6 +457,7 @@ func init() {
 			}
 		}},
 	}
+	commands = append(commands, aradGateCommands()...)
 }
 
 func show[T any](e *env, text func(io.Writer, *T)) func(*T, error) error {

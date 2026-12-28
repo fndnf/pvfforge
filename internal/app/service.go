@@ -183,6 +183,21 @@ func (s *Service) SetMCPServerConfig(ms MCPSettings) {
 	s.mu.Unlock()
 }
 
+func (s *Service) AradGate() AradGateConn { return ResolveAradGate(s.Config(), s.ConfigPath()) }
+
+func (s *Service) SetAradGate(url, token string) error {
+	conn, err := SaveAradGate(s.ConfigPath(), url, token)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.cfg.AradGateURL = conn.URL
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Service) ClearAradGate() error { return ClearAradGate(s.ConfigPath()) }
+
 func (s *Service) ClearClient() {
 	s.mu.Lock()
 	s.packs = nil

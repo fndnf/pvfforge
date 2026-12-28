@@ -69,6 +69,7 @@ type App struct {
 	changes changesState
 	kb      kbState
 	mcp     mcpState
+	arad    aradState
 }
 
 func New(p *presenter.Presenter, startup Startup, dialogs Dialogs) *App {
@@ -89,6 +90,7 @@ func New(p *presenter.Presenter, startup Startup, dialogs Dialogs) *App {
 	a.changes.init()
 	a.kb.init()
 	a.mcp.init(p.Config())
+	a.arad.init(p.AradGate())
 	return a
 }
 
@@ -124,6 +126,7 @@ func (a *App) View() {
 		})
 	})
 	a.questionDialog()
+	a.aradDialogs()
 
 	ui.Watch(func() string { in := a.info.Get(); return in.PVFPath + "\x00" + in.RefPVFPath }, func(string, string) {
 		a.resetPVFPages()
@@ -140,6 +143,8 @@ func (a *App) View() {
 			a.loadChanges()
 		case pageKB:
 			a.searchKB()
+		case pageSettings:
+			a.aradRefresh(nil)
 		default:
 			a.loadPage()
 		}
@@ -180,6 +185,7 @@ func (a *App) bg(work func() func()) {
 					a.saving.Set(false)
 					a.opening.Set("")
 					a.scanning.Set("")
+					a.arad.abort()
 					a.fail("内部错误", fmt.Errorf("%v", r))
 				}
 			}

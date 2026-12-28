@@ -83,6 +83,12 @@ func (p *Presenter) SetMCPServerConfig(ms app.MCPSettings) error {
 	return p.svc.SaveConfig()
 }
 
+func (p *Presenter) AradGate() app.AradGateConn { return p.svc.AradGate() }
+
+func (p *Presenter) SetAradGate(url, token string) error { return p.svc.SetAradGate(url, token) }
+
+func (p *Presenter) ClearAradGate() error { return p.svc.ClearAradGate() }
+
 func (p *Presenter) ClearClient() error {
 	p.mu.Lock()
 	p.svc.ClearClient()

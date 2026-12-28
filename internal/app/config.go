@@ -27,6 +27,7 @@ type Config struct {
 	MCPToken          string       `json:"mcp_token,omitempty"`
 	MCPReadOnly       bool         `json:"mcp_read_only,omitempty"`
 	MCPAllowedOrigins []string     `json:"mcp_allowed_origins,omitempty"`
+	AradGateURL       string       `json:"aradgate_url,omitempty"`
 }
 
 // MCPSettings groups persisted HTTP MCP / REST API server settings.

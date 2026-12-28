@@ -47,6 +47,7 @@ func Resolve(cfg app.Config, f Flags) Startup {
 func Run(f Flags) error {
 	cfg := app.LoadConfig("")
 	p := presenter.New(app.New(cfg, ""))
+	var a *App
 	mygo.App.SetName("PvfForge")
 	mygo.App.SetLanguages("zh-Hans")
 	mygo.App.WhenReady(func() {
@@ -54,7 +55,7 @@ func Run(f Flags) error {
 			{Role: mygo.RoleAppMenu}, {Role: mygo.RoleEditMenu}, {Role: mygo.RoleWindowMenu},
 		}))
 		var win *mygo.Window
-		a := New(p, Resolve(cfg, f), nativeDialogs{window: func() *mygo.Window { return win }})
+		a = New(p, Resolve(cfg, f), nativeDialogs{window: func() *mygo.Window { return win }})
 		a.reveal = func(path string) { mygo.Shell.ShowItemInFolder(path) }
 		a.copyText = func(text string) error { return mygo.Clipboard.Write(transfer.TextData(text)) }
 		win = mygo.NewWindow(mygo.WindowOptions{
@@ -83,6 +84,10 @@ func Run(f Flags) error {
 
 	closed := make(chan struct{})
 	go func() {
+		if a != nil {
+			a.arad.cancel()
+			a.arad.work.Wait()
+		}
 		_ = p.Close()
 		close(closed)
 	}()

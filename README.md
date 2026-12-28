@@ -155,6 +155,27 @@ pvfforge serve --pvf /path/to/Script.pvf
 
 ---
 
+## 连接 AradGate 服务端
+
+PvfForge 可直接对接 AradGate 网关：拉取线上 PVF，或把暂存修改重打包后上传、部署并重启频道。
+
+- **桌面端**：在 **「设置与 MCP」→「AradGate 网关」** 填写地址，点击 **「浏览器授权登录」** 并核对确认码；随后可 **「从 AradGate 拉取 PVF」**，或在 **「变更与打包」** 页点击 **「重打包并推送到 AradGate」**，部署后可查看启动日志并一键回滚。
+- **命令行**（均支持 `--json`）：
+
+```bash
+pvfforge aradgate login https://gate.example.com
+pvfforge aradgate status
+pvfforge aradgate versions
+pvfforge aradgate pull --version live --out live.pvf
+pvfforge aradgate push --pvf /path/to/Script.pvf --note "调整掉落" --deploy --restart
+pvfforge aradgate rollback <version-id> --restart
+pvfforge aradgate logs --tail 200 --follow
+```
+
+Token 以 `0600` 权限单独保存在配置目录的 `aradgate_token` 中，不写入 `config.json`。自动化环境可用 `PVFFORGE_ARADGATE_URL` 与 `PVFFORGE_ARADGATE_TOKEN` 覆盖。拉取功能需要服务端提供 PVF 下载接口（较旧的 AradGate 会返回 404）。出于安全考虑，部署与重启不通过 MCP 开放。
+
+---
+
 ## 项目结构
 
 ```text
@@ -171,6 +192,7 @@ pvfforge/
 │   ├── slimming/          # PVF 自身与客户端贴图体检/瘦身分析与导出引擎
 │   ├── kb/                # 内置 + 外部 SQLite FTS5 知识库、字段词典与 Nut API 检索引擎
 │   ├── app/               # 统一配置与会话服务层
+│   ├── aradgate/          # AradGate 网关客户端（设备授权、上传/下载、部署/回滚、日志）
 │   ├── api/               # REST API（OpenAPI 3.1）与 pvfUtility 兼容接口
 │   ├── cli/               # 命令行接口（支持 --json 输出）
 │   ├── mcp/               # 标准 MCP Server（Stdio + Streamable HTTP）及共享业务操作

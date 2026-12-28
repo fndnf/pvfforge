@@ -488,6 +488,8 @@ func (a *App) settingsView() {
 				})
 			})
 
+			a.aradSettings(card)
+
 			ui.Column().Style(card).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(12), s.Wrap(true)).Children(func() {
 					ui.Column().Style(s.Gap(2)).Children(func() {
