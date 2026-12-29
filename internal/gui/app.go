@@ -253,6 +253,7 @@ func (a *App) openPVF(path string, open func() error, save bool) {
 	a.bg(func() func() {
 		err := open()
 		var refErr *presenter.RefError
+		var encErr *workspace.EncodingMismatchError
 		opened := err == nil || errors.As(err, &refErr)
 		if opened && save {
 			if serr := a.p.SaveConfig(); serr != nil && err == nil {
@@ -263,6 +264,8 @@ func (a *App) openPVF(path string, open func() error, save bool) {
 		return func() {
 			a.info.Set(info)
 			switch {
+			case errors.As(err, &encErr):
+				a.banner.Set(fmt.Sprintf("暂存区的修改是按 %s 编码保存的，不能改用 %s 打开。请先导出或回滚这些修改，再切换编码。", encErr.Session, encErr.Opened))
 			case errors.Is(err, workspace.ErrBaseMismatch):
 				a.banner.Set("暂存会话属于另一份 PVF（原文件可能已被替换），未打开。请重新选择 PVF，或用 --session 指定新的会话目录。")
 			case !opened:

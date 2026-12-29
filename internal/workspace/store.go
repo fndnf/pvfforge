@@ -219,6 +219,11 @@ func (w *Workspace) load() error {
 		if err := w.checkManifest(&m, info); err != nil {
 			return err
 		}
+		if m.Base.Encoding != info.Encoding {
+			// Nothing is staged, so the session can move to the new encoding. Its history refers to
+			// strings of the old one and cannot be restored.
+			break
+		}
 		if err := w.loadStrings(st, info); err != nil {
 			return err
 		}
@@ -247,8 +252,8 @@ func (w *Workspace) checkManifest(m *manifest, info baseInfo) error {
 	if m.Base.Fingerprint != info.Fingerprint {
 		return fmt.Errorf("%w: %q was staged against %q, whose content differs from %q", ErrBaseMismatch, w.dir, m.Base.Path, info.Path)
 	}
-	if m.Base.Encoding != info.Encoding {
-		return fmt.Errorf("%w: session encoding is %s but the PVF was opened as %s", ErrBaseMismatch, m.Base.Encoding, info.Encoding)
+	if m.Base.Encoding != info.Encoding && len(m.Files) > 0 {
+		return &EncodingMismatchError{Session: m.Base.Encoding, Opened: info.Encoding}
 	}
 	if m.Files == nil {
 		m.Files = map[string]*StagedFile{}

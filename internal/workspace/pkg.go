@@ -174,7 +174,7 @@ func (w *Workspace) ExportPackage(req ExportPackageRequest) (*ExportPackageResul
 			payload = []byte(text)
 
 		case !isBinaryAsset(raw) && isKnownTextFile(p):
-			textEnc, clean := detectTextEncoding(raw, enc)
+			textEnc, clean := pvf.DetectTextEncoding(raw, enc)
 			if clean {
 				decoded, err := pvf.DecodeText(raw, textEnc)
 				if err != nil {
@@ -1074,7 +1074,7 @@ func (tx *txn) applyPackageTextPatch(filePath, pkgID string, tp pvfpkg.TextPatch
 			return fmt.Errorf("%q is not a plain-text file", filePath)
 		}
 		original = raw
-		enc, clean := detectTextEncoding(raw, tx.enc)
+		enc, clean := pvf.DetectTextEncoding(raw, tx.enc)
 		if !clean {
 			return fmt.Errorf("cannot cleanly decode existing text file %q", filePath)
 		}

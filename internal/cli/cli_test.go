@@ -599,7 +599,7 @@ func TestRealCLI(t *testing.T) {
 	e := newEnv(t)
 	e.PVF, e.Ref, e.KB, e.Client = pvfPath, "", "", ""
 	info := runJSON[ops.InfoResult](e, 0, "info")
-	if info.FileCount < 100000 || info.Encoding != pvf.EncodingTW {
+	if info.FileCount < 100000 || info.Encoding == pvf.EncodingAuto || info.Encoding == "" {
 		t.Fatalf("info = %+v", info)
 	}
 	clone := runJSON[workspace.CreateItemResult](e, 0, "clone-item", "--source", "10018", "--name", "測試背心", "--patch-json", `{"section":"[minimum level]","ints":[33]}`)

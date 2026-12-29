@@ -133,13 +133,13 @@ func (tx *txn) checkHardSemantics(p string, before, after []byte) error {
 			}
 		}
 	} else if strings.HasSuffix(strings.ToLower(p), ".nut") {
-		enc, clean := detectTextEncoding(after, tx.enc)
+		enc, clean := pvf.DetectTextEncoding(after, tx.enc)
 		if clean {
 			txt, _ := pvf.DecodeText(after, enc)
 			afterFindings = append(afterFindings, inspectNutBraces(txt)...)
 		}
 		if len(before) > 0 {
-			if benc, bclean := detectTextEncoding(before, tx.enc); bclean {
+			if benc, bclean := pvf.DetectTextEncoding(before, tx.enc); bclean {
 				btxt, _ := pvf.DecodeText(before, benc)
 				beforeFindings = append(beforeFindings, inspectNutBraces(btxt)...)
 			}

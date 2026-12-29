@@ -163,6 +163,66 @@ func DetectEncoding(samples [][]byte) Encoding {
 	return bestEnc
 }
 
+// DetectTextEncoding detects the encoding of one text file, which may differ from that of the archive.
+// Plain ASCII counts as the archive encoding. clean is false if no encoding fits the whole file.
+func DetectTextEncoding(raw []byte, archive Encoding) (enc Encoding, clean bool) {
+	ascii := true
+	for _, b := range raw {
+		if b >= utf8.RuneSelf {
+			ascii = false
+			break
+		}
+	}
+	if ascii {
+		return archive, true
+	}
+	if utf8.Valid(raw) {
+		return EncodingUTF8, true
+	}
+	// Order matters: common Hangul occupies a subset of the range of common GBK characters.
+	if commonShare(raw, 0xC8) >= 0.9 && decodesCleanly(raw, EncodingKR) {
+		return EncodingKR, true
+	}
+	if commonShare(raw, 0xD7) >= 0.9 && decodesCleanly(raw, EncodingCN) {
+		return EncodingCN, true
+	}
+	if decodesCleanly(raw, archive) {
+		return archive, true
+	}
+	if guess := DetectEncoding([][]byte{raw}); decodesCleanly(raw, guess) {
+		return guess, true
+	}
+	return archive, false
+}
+
+func commonShare(raw []byte, maxLead byte) float64 {
+	const minChars = 8
+	total, common := 0, 0
+	for i := 0; i+1 < len(raw); i++ {
+		if raw[i] < 0x80 {
+			continue
+		}
+		lead, trail := raw[i], raw[i+1]
+		i++
+		if lead >= 0xA1 && lead <= 0xA3 {
+			continue
+		}
+		total++
+		if lead >= 0xB0 && lead <= maxLead && trail >= 0xA1 {
+			common++
+		}
+	}
+	if total < minChars {
+		return 0
+	}
+	return float64(common) / float64(total)
+}
+
+func decodesCleanly(raw []byte, enc Encoding) bool {
+	s, err := DecodeText(raw, enc)
+	return err == nil && utf8.ValidString(s) && !strings.ContainsRune(s, utf8.RuneError)
+}
+
 func hasHighBytes(b []byte) bool {
 	for _, c := range b {
 		if c >= 0x80 {

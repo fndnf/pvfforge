@@ -50,6 +50,7 @@ func ParseLst(data []byte, lstPath string, st *StringTable, enc Encoding) ([]Lst
 		return entries, nil
 	}
 
+	enc, _ = DetectTextEncoding(data, enc)
 	text, err := DecodeText(data, enc)
 	if err != nil {
 		return nil, err

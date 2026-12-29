@@ -163,7 +163,7 @@ func (d differ) text(p string, raw []byte, view *pvf.StringView) (string, bool) 
 	if isBinaryAsset(raw) {
 		return "", false
 	}
-	enc, _ := detectTextEncoding(raw, d.enc)
+	enc, _ := pvf.DetectTextEncoding(raw, d.enc)
 	s, err := pvf.DecodeText(raw, enc)
 	return s, err == nil
 }

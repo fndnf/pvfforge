@@ -192,7 +192,7 @@ func (pt *porter) convertText(p string, raw []byte) ([]byte, error) {
 	if isBinaryAsset(raw) || refEnc == pt.tx.enc || !isKnownTextFile(p) {
 		return raw, nil
 	}
-	enc, clean := detectTextEncoding(raw, refEnc)
+	enc, clean := pvf.DetectTextEncoding(raw, refEnc)
 	if !clean || enc != refEnc {
 		return raw, nil
 	}

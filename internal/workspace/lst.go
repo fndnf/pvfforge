@@ -61,7 +61,7 @@ func parseLst(lstPath string, raw []byte, archiveEnc pvf.Encoding, str strFunc) 
 		return d, nil
 	}
 
-	enc, clean := detectTextEncoding(raw, archiveEnc)
+	enc, clean := pvf.DetectTextEncoding(raw, archiveEnc)
 	if !clean || isBinaryAsset(raw) {
 		return nil, fmt.Errorf("%q is neither a binary script nor decodable text", lstPath)
 	}
