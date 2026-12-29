@@ -134,6 +134,9 @@ func (pt *porter) convert(p string) ([]byte, error) {
 		return nil, err
 	}
 	refStr := tableStr(pt.ref.StringTable())
+	if isANI(p) && !pt.tx.keepsScriptANI(p) {
+		return pt.tx.compileANI(p, renderTokens(tokens, refStr, pt.ref.StringView()))
+	}
 	view := pt.tx.w.StringView()
 
 	out := make([]pvf.Token, 0, len(tokens))
@@ -209,8 +212,8 @@ func (pt *porter) sameContent(p string) bool {
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	a, okA := differ{str: pt.tx.str, enc: pt.tx.enc}.text(ours, pt.tx.w.StringView())
-	b, okB := differ{str: tableStr(pt.ref.StringTable()), enc: pt.ref.Encoding()}.text(theirs, pt.ref.StringView())
+	a, okA := differ{str: pt.tx.str, enc: pt.tx.enc}.text(p, ours, pt.tx.w.StringView())
+	b, okB := differ{str: tableStr(pt.ref.StringTable()), enc: pt.ref.Encoding()}.text(p, theirs, pt.ref.StringView())
 	if !okA || !okB {
 		return string(ours) == string(theirs)
 	}

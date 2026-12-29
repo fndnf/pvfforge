@@ -101,7 +101,7 @@ func (d *doc) setItem(item *presenter.ItemView) {
 	if !d.buf.Modified() && editor.NewBuffer(item.Text).String() != d.buf.String() {
 		d.reset(item.Text)
 	}
-	d.st.ReadOnly = item.IsBinaryANI
+	d.st.ReadOnly = item.ANITextLoss != ""
 	d.icon = iconBitmap(item)
 	d.item.Set(item)
 	d.rebase()

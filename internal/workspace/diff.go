@@ -120,8 +120,8 @@ func (d differ) file(p string, before, after []byte, existed, exists bool) FileD
 		out.Status, newName = "deleted", "/dev/null"
 	}
 
-	oldText, oldOK := d.text(before, d.oldView)
-	newText, newOK := d.text(after, d.newView)
+	oldText, oldOK := d.text(p, before, d.oldView)
+	newText, newOK := d.text(p, after, d.newView)
 	if !oldOK || !newOK {
 		out.Note = "binary content"
 		return out
@@ -146,7 +146,7 @@ func (d differ) file(p string, before, after []byte, existed, exists bool) FileD
 	return out
 }
 
-func (d differ) text(raw []byte, view *pvf.StringView) (string, bool) {
+func (d differ) text(p string, raw []byte, view *pvf.StringView) (string, bool) {
 	if len(raw) == 0 {
 		return "", true
 	}
@@ -156,6 +156,9 @@ func (d differ) text(raw []byte, view *pvf.StringView) (string, bool) {
 			return "", false
 		}
 		return renderTokens(tokens, d.str, view), true
+	}
+	if text, _, ok := binaryANIText(p, raw, d.enc); ok {
+		return text, true
 	}
 	if isBinaryAsset(raw) {
 		return "", false

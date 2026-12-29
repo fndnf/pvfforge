@@ -599,7 +599,9 @@ func TestReadANI(t *testing.T) {
 	}
 	c.callError("binary asset", "pvf_read_file", args{"path": opstest.Binary})
 	c.callError("cannot be parsed", "pvf_read_file", args{"path": opstest.BrokenAni})
-	c.callError("binary asset", "pvf_stage_edit", args{"path": opstest.BinaryAni, "text": r.Text})
+	if !strings.Contains(r.Note, "staged back") {
+		t.Errorf("note = %q", r.Note)
+	}
 
 	a := call[ops.ANIResult](c, "pvf_read_ani", args{"path": opstest.BinaryAni})
 	if a.Format != "binary" || a.FrameCount != 3 || a.DurationMs != 450 || !a.Loop || len(a.Images) != 2 || a.Text != r.Text || a.Render != nil || a.Animation != nil {
@@ -627,6 +629,15 @@ func TestReadANI(t *testing.T) {
 	c.callError("3 frames", "pvf_read_ani", args{"path": opstest.BinaryAni, "render_frame": 3})
 	c.callError("not an .ani", "pvf_read_ani", args{"path": opstest.Sword})
 	c.callError("does not exist", "pvf_read_ani", args{"path": "x.ani"})
+
+	edited := strings.Replace(r.Text, "150", "90", 1)
+	c.callError("[FRAME MAX]", "pvf_stage_edit", args{"path": opstest.BinaryAni, "text": strings.Replace(edited, "[FRAME MAX]\r\n\t3", "[FRAME MAX]\r\n\t4", 1), "ack": "x"})
+	for _, p := range []string{"passiveobject/new.ani", "passiveobject/new2.ani"} {
+		call[ops.StageResult](c, "pvf_stage_edit", args{"path": p, "text": edited})
+		if got := call[ops.ReadResult](c, "pvf_read_file", args{"path": p}); !got.BinaryANI || got.Text != edited {
+			t.Errorf("staged %s = %+v", p, got)
+		}
+	}
 
 	c = connectOpts(t, app.Config{PVFPath: e.PVF, RefPVFPath: e.PVF, SessionDir: filepath.Join(e.Dir, "session2")}, Options{Toolsets: []string{"all"}})
 	if ref := call[ops.ReadResult](c, "pvf_read_file", args{"source": "ref", "path": opstest.BinaryAni}); !ref.BinaryANI || ref.Text != r.Text {

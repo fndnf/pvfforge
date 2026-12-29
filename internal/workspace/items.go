@@ -81,7 +81,12 @@ func (w *Workspace) CreateItem(req CreateItemRequest) (*CreateItemResult, error)
 		if err != nil {
 			return nil, err
 		}
-		if item.content, err = tx.compileText(norm, strings.TrimPrefix(req.ScriptText, "\ufeff"), nil); err != nil {
+		if isANI(norm) {
+			item.content, err = tx.encodeTextOver(norm, req.ScriptText, nil)
+		} else {
+			item.content, err = tx.compileText(norm, strings.TrimPrefix(req.ScriptText, "\ufeff"), nil)
+		}
+		if err != nil {
 			return nil, err
 		}
 	default:
@@ -223,6 +228,9 @@ func (tx *txn) addItem(item newItem, kind, note string, dryRun bool) (*CreateIte
 		if file.data, err = tx.patchFields(res.Path, item.content, fields); err != nil {
 			return nil, err
 		}
+	}
+	if file.data, err = tx.binaryANI(res.Path, file.data); err != nil {
+		return nil, err
 	}
 	tx.set(res.Path, file)
 	d.set(res.Code, res.RelPath)

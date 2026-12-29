@@ -206,6 +206,9 @@ func (tx *txn) patchFields(filePath string, raw []byte, patches []FieldPatch) ([
 		return nil, errors.New("at least one field patch is required")
 	}
 	if !pvf.IsBinaryScript(raw) {
+		if isANI(filePath) {
+			return nil, fmt.Errorf("%q is an animation without script sections; edit its text instead", filePath)
+		}
 		return nil, fmt.Errorf("%q is not a binary script; field patches need [section] tokens", filePath)
 	}
 	tokens, tail, err := decodeScript(raw)
@@ -217,7 +220,7 @@ func (tx *txn) patchFields(filePath string, raw []byte, patches []FieldPatch) ([
 			return nil, fmt.Errorf("patch %s in %q: %w", p.Section, filePath, err)
 		}
 	}
-	return encodeScript(tokens, tail), nil
+	return tx.binaryANI(filePath, encodeScript(tokens, tail))
 }
 
 func (tx *txn) patchSection(tokens []pvf.Token, p FieldPatch) ([]pvf.Token, error) {
@@ -702,6 +705,8 @@ func (tx *txn) encodeTextOver(filePath, text string, original []byte) ([]byte, e
 			if dec, err := pvf.Decompile(original, tx.st, tx.w.StringView()); err == nil {
 				beforeText = dec
 			}
+		} else if ani, _, ok := binaryANIText(filePath, original, tx.enc); ok {
+			beforeText = ani
 		} else if !isBinaryAsset(original) {
 			if enc, clean := detectTextEncoding(original, tx.enc); clean {
 				beforeText, _ = pvf.DecodeText(original, enc)
@@ -710,6 +715,9 @@ func (tx *txn) encodeTextOver(filePath, text string, original []byte) ([]byte, e
 	}
 	if err := CheckProposedText(filePath, beforeText, text); err != nil {
 		return nil, err
+	}
+	if data, handled, err := tx.encodeANIText(filePath, text, original); handled {
+		return data, err
 	}
 	compile := false
 	switch {

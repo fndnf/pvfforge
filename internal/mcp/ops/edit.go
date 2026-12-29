@@ -57,7 +57,7 @@ func lastSeq(ws *workspace.Workspace) int64 {
 
 type EditRequest struct {
 	Path string `json:"path" req:"true" doc:"Virtual path. A file that does not exist is created (register items with pvf_create_item instead)."`
-	Text string `json:"text" req:"true" doc:"Complete new content: #PVF_File text for scripts, plain text for .nut/.str/.txt. Never send a partial read."`
+	Text string `json:"text" req:"true" doc:"Complete new content: #PVF_File text for scripts, plain text for .nut/.str/.txt. The #PVF_File text of an .ani is stored as a binary animation. Never send a partial read."`
 	Note string `json:"note,omitempty" doc:"Reason for the edit, kept in the history."`
 	Ack  string `json:"ack,omitempty" doc:"Confirmation token returned by a guardrail error (only pass when the user explicitly approved the high-impact change)."`
 }

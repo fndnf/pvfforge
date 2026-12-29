@@ -452,8 +452,10 @@ func (pl *docAniPlayer) controls(v *presenter.ANIView) {
 		} else {
 			tag("单次动画", s.Hex("#949CAF")).Tooltip("文件没有启用 [LOOP]")
 		}
-		if v.Anim.RawIsBinary {
-			tag("二进制 ANI · 只读", s.Hex("#E9B04A")).Tooltip("代码视图显示解码后的文本，仅供查看")
+		if loss := v.Anim.TextLoss(); loss != "" {
+			tag("二进制 ANI · 只读", s.Hex("#E9B04A")).Tooltip("代码视图的文本不能完整表达这个文件，仅供查看：" + loss)
+		} else if v.Anim.RawIsBinary {
+			tag("二进制 ANI", s.Hex("#949CAF")).Tooltip("代码视图显示解码后的文本，保存时会重新编码为二进制 ANI")
 		}
 		if v.Anim.Width > 0 {
 			ui.Text(fmt.Sprintf("画面 %d × %d", v.Anim.Width, v.Anim.Height)).Style(stSmall, s.NoWrap(true))

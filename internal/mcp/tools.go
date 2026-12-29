@@ -233,7 +233,7 @@ func buildAllTools(allowRepack bool) []*tool {
 			(*ops.Session).TagInfo),
 
 		newTool(ToolsetCore, "pvf_stage_edit", "Edit file text", staging,
-			"Replace the whole text of a file, or create an unregistered one. Prefer pvf_stage_patch_fields for editing sections. Guarded against dropping existing sections, unbalanced .nut braces, and editing shared assets in place without ack.",
+			"Replace the whole text of a file, or create an unregistered one. Prefer pvf_stage_patch_fields for editing sections. Guarded against dropping existing sections, unbalanced .nut braces, and editing shared assets in place without ack. An .ani is encoded in the binary format of the client: unknown tags, missing values or a wrong [FRAME MAX] are errors; only an .ani that the original PVF stores as a script stays one.",
 			func(s *ops.Session, r ops.EditRequest) (*ops.StageResult, error) { return staged(s.Edit(r)) }),
 		newTool(ToolsetCore, "pvf_stage_patch_fields", "Patch script fields", staging,
 			`Set, add or delete [sections] of a script without touching the rest. For repeated sections (like [need material] or [price]), specify duplicates:"collapse" (recommended), duplicates:"last", or occurrence.`,
@@ -357,7 +357,7 @@ func buildAllTools(allowRepack bool) []*tool {
 			}),
 
 		newTool(ToolsetClient, "pvf_read_ani", "Read animation", readOnly,
-			"Parse an .ani animation, binary or text: frame count, duration, images and decompiled text. With render_frame the frame is returned as a PNG image.",
+			"Parse an .ani animation, binary or text: frame count, duration, images and decompiled text; note tells whether the text of a binary .ani can be staged back. With render_frame the frame is returned as a PNG image.",
 			func(s *ops.Session, r ops.ANIRequest) ([]content, error) {
 				r.MaxLines = capped(r.MaxLines, defaultMaxLines, 1<<30)
 				res, err := s.ANI(r)

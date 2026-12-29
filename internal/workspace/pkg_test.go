@@ -27,7 +27,7 @@ func TestPackageGiftBoxAndAppendageRemap(t *testing.T) {
 				"[appendage]\r\n501\r\n[/appendage]\r\n",
 			"stackable/hero_potion.stk": "#PVF_File\r\n[name]\r\n`英雄藥水`\r\n[stackable type]\r\n`[waste]`\t1\r\n",
 			"appendage/custom/slash.apd": "#PVF_File\r\n[name]\r\n`斬擊特效`\r\n[animation]\r\n`equipment/effect/slash.ani`\r\n",
-			"equipment/effect/slash.ani": "#PVF_File\r\n[FRAME MAX]\r\n1\r\n",
+			"equipment/effect/slash.ani": "#PVF_File\r\n[FRAME MAX]\r\n1\r\n[FRAME000]\r\n[IMAGE]\r\n`Item/Weapon/magic_sword.img`\t0\r\n[IMAGE POS]\r\n0\t0\r\n",
 		},
 		lst: map[string][]pvf.LstEntry{
 			equipmentLst:               {{Code: 10002, RelPath: "weapon/magic_sword.equ"}},

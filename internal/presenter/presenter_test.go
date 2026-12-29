@@ -776,7 +776,7 @@ func TestCreaturePreview(t *testing.T) {
 	must(t, err)
 	_, err = p.SaveScriptText("creature/sd/animation/walk.ani",
 		"#PVF_File\r\n[LOOP]\r\n1\r\n[FRAME MAX]\r\n1\r\n"+
-			"[FRAME000]\r\n\t[IMAGE]\r\n\t\t`Item/Weapon/sword.img`\t0\r\n\t[DELAY]\r\n\t\t100\r\n")
+			"[FRAME000]\r\n\t[IMAGE]\r\n\t\t`Item/Weapon/sword.img`\t0\r\n\t[IMAGE POS]\r\n\t\t-10\t-20\r\n\t[DELAY]\r\n\t\t100\r\n")
 	must(t, err)
 	_, err = p.SaveScriptText("creature/sd/skill/skill.skl", "#PVF_File\r\n[active status recovery]\r\n`any`\r\n")
 	must(t, err)

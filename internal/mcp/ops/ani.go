@@ -15,7 +15,13 @@ import (
 	"pvfforge/internal/pvf"
 )
 
-const binaryANINote = "decompiled from a compact binary .ani; read-only, this text cannot be staged back"
+// binaryANINote tells whether the text of a binary animation can be staged back.
+func binaryANINote(anim *domain.ANIAnimation) string {
+	if loss := anim.TextLoss(); loss != "" {
+		return "decompiled from a compact binary .ani; read-only, because the text is incomplete: " + loss
+	}
+	return "decompiled from a compact binary .ani; the complete text can be edited and staged back, it is encoded as a binary .ani again"
+}
 
 func isBinaryANI(p string, raw []byte) bool {
 	return strings.HasSuffix(pvf.NormalizePath(p), ".ani") && domain.IsBinaryANI(raw)
@@ -30,7 +36,7 @@ func readBinaryANI(raw []byte, enc pvf.Encoding, req ReadRequest) (*ReadResult, 
 		return nil, fmt.Errorf("%q is a binary asset, not text, and cannot be parsed as an animation: %w", pvf.NormalizePath(req.Path), err)
 	}
 	res := newReadResult(req.Path, domain.DecompileANI(anim), false, req)
-	res.BinaryANI, res.Note = true, binaryANINote
+	res.BinaryANI, res.Note = true, binaryANINote(anim)
 	return res, nil
 }
 
@@ -44,6 +50,7 @@ type ANIRequest struct {
 type ANIResult struct {
 	Path       string     `json:"path"`
 	Format     string     `json:"format"`
+	Note       string     `json:"note,omitempty"`
 	FrameCount int        `json:"frame_count"`
 	DurationMs int        `json:"duration_ms"`
 	Loop       bool       `json:"loop"`
@@ -100,7 +107,7 @@ func (s *Session) ANI(req ANIRequest) (*ANIResult, error) {
 	}
 	switch {
 	case anim.RawIsBinary:
-		res.Format = "binary"
+		res.Format, res.Note = "binary", binaryANINote(anim)
 	case pvf.IsBinaryScript(raw):
 		res.Format = "script"
 	}

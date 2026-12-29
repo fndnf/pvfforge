@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"pvfforge/internal/pvf"
 )
@@ -77,8 +78,13 @@ type ANIAnimation struct {
 	RawIsBinary bool
 	ImagePaths  []string
 
-	present uint32
+	present  uint32
+	textLoss string
 }
+
+// TextLoss tells what the text of DecompileANI leaves out of a binary file. It is empty when encoding
+// the text again gives an equivalent file, so that the file can be edited as text.
+func (a *ANIAnimation) TextLoss() string { return a.textLoss }
 
 const (
 	aniLoop           = 0
@@ -134,7 +140,33 @@ type aniReader struct {
 	pos  int
 	err  error
 
+	loss string
+	used map[int]bool
+
 	aniQuirks
+}
+
+func (r *aniReader) lose(format string, args ...any) {
+	if r.loss == "" {
+		r.loss = fmt.Sprintf(format, args...)
+	}
+}
+
+// flag reads a byte that the text shows as 0 or 1.
+func (r *aniReader) flag() bool {
+	v := r.u8()
+	if v > 1 {
+		r.lose("a 0/1 flag has the value %d", v)
+	}
+	return v != 0
+}
+
+func (r *aniReader) enum(names []string) (string, int) {
+	v := r.u16()
+	if v >= len(names) || names[v] == "" {
+		r.lose("a property has the unknown value %d", v)
+	}
+	return enumName(names, v), v
 }
 
 // aniQuirks are defects of files written by community tools.
@@ -202,7 +234,10 @@ func (r *aniReader) str(enc pvf.Encoding) string {
 	raw := r.take(n)
 	s, err := pvf.DecodeText(raw, enc)
 	if err != nil {
-		return string(raw)
+		s = string(raw)
+	}
+	if strings.ContainsFunc(s, func(c rune) bool { return c == '`' || c == unicode.ReplacementChar || unicode.IsControl(c) }) {
+		r.lose("the name %q cannot be written as text", s)
 	}
 	return s
 }
@@ -271,14 +306,18 @@ func parseBinaryANI(raw []byte, enc pvf.Encoding) (*ANIAnimation, error) {
 	}
 	for _, q := range []aniQuirks{{omitsZeroCount: true}, {shortCoord: true}, {true, true}} {
 		if b, rest, err := readBinaryANI(raw, enc, q); err == nil && rest == 0 {
+			b.textLoss = "the file deviates from the standard format"
 			return b, nil
 		}
+	}
+	if err == nil {
+		a.textLoss = fmt.Sprintf("the file has %d stray byte(s) after the last frame", rest)
 	}
 	return a, err
 }
 
 func readBinaryANI(raw []byte, enc pvf.Encoding, quirks aniQuirks) (*ANIAnimation, int, error) {
-	r := &aniReader{data: raw, aniQuirks: quirks}
+	r := &aniReader{data: raw, used: make(map[int]bool), aniQuirks: quirks}
 	a := &ANIAnimation{RawIsBinary: true}
 	frameCount, images := r.header(enc)
 	for n := r.u16(); n > 0 && r.err == nil; n-- {
@@ -288,9 +327,9 @@ func readBinaryANI(raw []byte, enc pvf.Encoding, quirks aniQuirks) (*ANIAnimatio
 		}
 		switch id {
 		case aniLoop:
-			a.Loop = r.u8() != 0
+			a.Loop = r.flag()
 		case aniShadow:
-			a.Shadow = r.u8() != 0
+			a.Shadow = r.flag()
 		case aniCoord:
 			a.Coord = r.coord()
 		case aniOperation:
@@ -298,10 +337,13 @@ func readBinaryANI(raw []byte, enc pvf.Encoding, quirks aniQuirks) (*ANIAnimatio
 		case aniSpectrum:
 			s := &ANISpectrum{Enabled: r.u8(), TermMs: int(r.i32()), LifeTimeMs: int(r.i32())}
 			s.Color = r.rgba()
-			s.Effect = enumName(aniEffects, r.u16())
+			s.Effect, _ = r.enum(aniEffects)
 			a.Spectrum = s
 		default:
 			return nil, 0, fmt.Errorf("ani: unknown animation property %d at offset %d", id, r.pos-2)
+		}
+		if a.present&(1<<id) != 0 {
+			r.lose("an animation property is stored twice")
 		}
 		a.present |= 1 << id
 	}
@@ -315,6 +357,10 @@ func readBinaryANI(raw []byte, enc pvf.Encoding, quirks aniQuirks) (*ANIAnimatio
 	if r.err != nil {
 		return nil, 0, r.err
 	}
+	if len(r.used) < len(images) {
+		r.lose("%d listed image(s) are not used by any frame", len(images)-len(r.used))
+	}
+	a.textLoss = r.loss
 	return a, len(raw) - r.pos, nil
 }
 
@@ -342,7 +388,10 @@ func (r *aniReader) frame(index int, images []string, enc pvf.Encoding) (ANIFram
 			return f, fmt.Errorf("ani: frame %d: image %d of %d", index, img, len(images))
 		}
 		if r.err == nil {
-			f.ImagePath = images[img]
+			f.ImagePath, r.used[img] = images[img], true
+			if f.ImagePath == "" {
+				r.lose("frame %d uses an image without a name", index)
+			}
 		}
 	}
 	f.PosX, f.PosY = int(r.i32()), int(r.i32())
@@ -372,10 +421,11 @@ func (r *aniReader) frame(index int, images []string, enc pvf.Encoding) (ANIFram
 		case aniRGBA:
 			f.RGBA = r.rgba()
 		case aniInterpolation:
-			f.Interpolation = r.u8() != 0
+			f.Interpolation = r.flag()
 		case aniGraphicEffect:
-			effect := r.u16()
-			f.GraphicEffect = enumName(aniEffects, effect)
+			var effect int
+			f.GraphicEffect, effect = r.enum(aniEffects)
+			f.EffectArgs = nil
 			switch effect {
 			case aniEffectMono:
 				f.EffectArgs = []int32{int32(r.u8()), int32(r.u8()), int32(r.u8())}
@@ -385,7 +435,7 @@ func (r *aniReader) frame(index int, images []string, enc pvf.Encoding) (ANIFram
 		case aniDelay:
 			f.DelayMs = int(r.i32())
 		case aniDamageType:
-			f.DamageType = enumName(aniDamageTypes, r.u16())
+			f.DamageType, _ = r.enum(aniDamageTypes)
 		case aniPlaySound:
 			f.PlaySound = r.str(enc)
 		case aniPreload:
@@ -393,7 +443,7 @@ func (r *aniReader) frame(index int, images []string, enc pvf.Encoding) (ANIFram
 		case aniSetFlag:
 			f.SetFlag = r.i32()
 		case aniFlipType:
-			f.FlipType = enumName(aniFlipTypes, r.u16())
+			f.FlipType, _ = r.enum(aniFlipTypes)
 		case aniLoopStart:
 			f.LoopStart = true
 		case aniLoopEnd:
@@ -404,6 +454,9 @@ func (r *aniReader) frame(index int, images []string, enc pvf.Encoding) (ANIFram
 			}
 		default:
 			return f, fmt.Errorf("ani: frame %d: unknown property %d at offset %d", index, id, r.pos-2)
+		}
+		if f.has(id) {
+			r.lose("frame %d stores a property twice", index)
 		}
 		f.mark(id)
 	}

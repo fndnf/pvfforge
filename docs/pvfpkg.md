@@ -6,7 +6,7 @@
 
 ## 设计目标
 
-1. **纯文本可审阅、跨端零乱码**：包内所有 PVF 脚本统一以 **UTF-8 明文 `#PVF_File`** 存放，导出时自动展开本地化 `<idx::key>` 字符串引用；导入时再按目标 PVF 的实际编码（Big5/GBK/CP949/SJIS/UTF-8）严格编译与校验。
+1. **纯文本可审阅、跨端零乱码**：包内所有 PVF 脚本统一以 **UTF-8 明文 `#PVF_File`** 存放，导出时自动展开本地化 `<idx::key>` 字符串引用；导入时再按目标 PVF 的实际编码（Big5/GBK/CP949/SJIS/UTF-8）严格编译与校验；其中 `.ani` 文本编码成客户端使用的二进制 ani，无法准确编码时导入报错。
 2. **禁止直接覆盖 `.lst` 与 `stringtable.bin`**：所有注册关系声明在 `manifest.json` 的 `entries` 中，由导入引擎与目标 PVF 的 `.lst` 安全合并。
 3. **整包联动 ID 重映射（Smart Remap）**：遇到 ID 冲突时（自动识别 `equipment`/`stackable` 共享 ID 池），引擎不仅为冲突条目分配空闲 Code、避免路径覆盖，还会自动沿着类型化引用规则改写包内交叉引用：
    - 礼盒/魔盒：`[package data]`、`[package data selection]`、`[package data include usable period]`、`[random list]`

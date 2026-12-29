@@ -126,7 +126,7 @@ func assertANITextRoundTrip(t *testing.T, name string, a *ANIAnimation) {
 		t.Errorf("%s: reparse: %v\n%s", name, err, text)
 		return
 	}
-	b.RawIsBinary = a.RawIsBinary
+	b.RawIsBinary, b.textLoss = a.RawIsBinary, a.textLoss
 	if !reflect.DeepEqual(a, b) {
 		t.Errorf("%s: text round trip differs\n%s\n got %+v\nwant %+v", name, text, b, a)
 	}
@@ -394,7 +394,7 @@ func TestRealANICorpus(t *testing.T) {
 			}
 			b, err := ParseANI([]byte(DecompileANI(a)), nil, nil, pvf.EncodingUTF8)
 			if err == nil {
-				b.RawIsBinary = a.RawIsBinary
+				b.RawIsBinary, b.textLoss = a.RawIsBinary, a.textLoss
 			}
 			if err != nil || !reflect.DeepEqual(a, b) {
 				failed.Add(1)

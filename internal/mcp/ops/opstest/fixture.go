@@ -70,7 +70,7 @@ func New(t testing.TB) Env {
 	})
 	writeArchive(t, e.Ref, map[string]string{
 		RefSpear: script("長槍", 3, 40, "item/spear.img", 0) + "[ani]\r\n`spear.ani`\r\n",
-		RefAni:   "#PVF_File\r\n[FRAME MAX]\r\n1\r\n",
+		RefAni:   "#PVF_File\r\n[FRAME MAX]\r\n1\r\n[FRAME000]\r\n[IMAGE]\r\n`Item/Spear.img`\t0\r\n[IMAGE POS]\r\n0\t0\r\n",
 	}, map[string][]pvf.LstEntry{
 		"equipment/equipment.lst": {{Code: 10001, RelPath: "weapon/spear.equ"}},
 	})
