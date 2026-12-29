@@ -450,6 +450,8 @@ type ItemView struct {
 	IsScript bool
 
 	IsBinaryANI bool
+	// ANITextLoss tells why the text of a binary animation is read-only. It is empty if it can be edited.
+	ANITextLoss string
 	Staged      bool
 	Status      string
 
@@ -483,11 +485,14 @@ func (p *Presenter) loadItem(ws *workspace.Workspace, virtualPath string) (*Item
 		return nil, fmt.Errorf("读取 %s 失败：%w", norm, err)
 	}
 	v := &ItemView{Path: norm, Category: domain.CategoryFromPath(norm, ""), IsScript: pvf.IsBinaryScript(raw)}
-	text, isANI, err := readText(ws, norm, raw)
+	text, anim, err := readText(ws, norm, raw)
 	if err != nil {
 		v.TextErr = err.Error()
 	}
-	v.Text, v.Base, v.IsBinaryANI = text, text, isANI
+	v.Text, v.Base, v.IsBinaryANI = text, text, anim != nil
+	if anim != nil {
+		v.ANITextLoss = anim.TextLoss()
+	}
 	for _, f := range ws.Status().Files {
 		if f.Path == norm {
 			v.Staged, v.Status = true, f.Status
@@ -515,14 +520,15 @@ func readView(w *workspace.Workspace, norm string) string {
 	return text
 }
 
-func readText(w *workspace.Workspace, norm string, raw []byte) (text string, isANI bool, err error) {
+// readText returns the text of a file, and also the animation if it is a binary one.
+func readText(w *workspace.Workspace, norm string, raw []byte) (text string, binaryANI *domain.ANIAnimation, err error) {
 	if path.Ext(norm) == ".ani" && domain.IsBinaryANI(raw) {
 		if anim, err := domain.ParseANI(raw, w.StringTable(), w.StringView(), w.Encoding()); err == nil {
-			return domain.DecompileANI(anim), true, nil
+			return domain.DecompileANI(anim), anim, nil
 		}
 	}
 	text, _, err = w.ReadText(norm)
-	return text, false, err
+	return text, nil, err
 }
 
 func (p *Presenter) detail(ws *workspace.Workspace, norm string, raw []byte) domain.ItemDetail {
@@ -1330,9 +1336,6 @@ func (p *Presenter) SaveScriptText(virtualPath, text string) (*ItemView, error) 
 		return nil, err
 	}
 	norm := pvf.NormalizePath(virtualPath)
-	if raw, err := ws.ReadFile(norm); err == nil && path.Ext(norm) == ".ani" && domain.IsBinaryANI(raw) {
-		return nil, errors.New("二进制 ANI 的文本仅供查看，不能保存")
-	}
 	if err := ws.StageScriptText(norm, text, "代码视图编辑"); err != nil {
 		return nil, err
 	}

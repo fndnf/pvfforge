@@ -159,6 +159,10 @@ func (tx *txn) checkHardSemantics(p string, before, after []byte) error {
 		}
 	}
 
+	if msg := tx.w.aniFormatProblem(p, after); msg != "" {
+		return &GuardError{Code: IssueANIFormat, Message: fmt.Sprintf("guard rejected %q: %s", p, msg)}
+	}
+
 	known := make(map[string]int, len(beforeFindings))
 	for _, bf := range beforeFindings {
 		known[bf.key]++

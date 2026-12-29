@@ -114,6 +114,8 @@ func (tx *txn) batchEditFile(p string, raw []byte, req BatchEditRequest) (data [
 				return nil, "", err
 			}
 			text = renderTokens(tokens, tx.str, tx.w.StringView())
+		} else if ani, _, ok := binaryANIText(p, raw, tx.enc); ok {
+			text = ani
 		} else if isBinaryAsset(raw) {
 			return nil, "", fmt.Errorf("%q is a binary asset; text replacement is not possible", p)
 		} else {

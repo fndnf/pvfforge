@@ -93,7 +93,7 @@ PVFFORGE_API_TOKEN="$(openssl rand -hex 24)" pvfforge serve --host 0.0.0.0 --rea
 |---|---|---|
 | `/icon` | `path` 加 `frame`，或 `file`；`format` | 渲染客户端图片的一帧，或某个条目的图标 |
 | `/npk/list` | `filter` `limit` `offset` | 列出客户端 NPK 中的图片 |
-| `/ani` | `path` | 解析 `.ani` |
+| `/ani` | `path` | 解析 `.ani`；`note` 说明二进制 ani 的文本能否改回去 |
 | `/ani/frame` | `path` `frame` `format` | 渲染动画的一帧 |
 
 `/icon` 与 `/ani/frame` 返回 `image/png`，可以直接用在 `<img>` 中；`format=base64` 时改为返回 JSON，包含 `data_uri`、`base64`、`width`、`height`。如果设置了令牌，`<img>` 无法携带请求头，请改用 `fetch`。
@@ -126,6 +126,13 @@ POST 请求体为 JSON，未知字段会报错。`note` 会记入历史。
 | POST `/stage/batch` | `query` 或 `paths`，`patches` 或 `find` `replace`，`dry_run` | 批量修改，全部成功或全部不改 |
 | POST `/staging/rollback` | `path`、`op_id` 或 `all` | 撤销文件、单次操作或全部 |
 | POST `/repack` | `out_path` `overwrite` `backup` | 导出到服务器上的绝对路径，需要 `--allow-repack` |
+
+`.ani` 的 `#PVF_File` 文本会编码成客户端使用的二进制 ani：
+
+- 未知标签、缺少参数、数值越界，或 `[FRAME MAX]` 与实际帧数不符都会报错，不会暂存。每帧必须有 `[IMAGE]` 和 `[IMAGE POS]`。
+- 已有的二进制 ani 可以读出文本，改完再整份提交。少数文件的文本不完整（例如同一帧里重复保存了同一属性），读取结果的 `note` 会说明原因，这类文件只读。
+- 原 PVF 中本来就是脚本格式的 ani，编辑后仍是脚本格式。要改成二进制，先删除该文件，再提交文本新建。
+- `/staging/validate` 会把新增的或由二进制变成的脚本格式 ani 报为错误 `ani_format`。
 
 护栏拒绝修改时返回 422，例如删除仍被引用的文件，或整体替换时丢失了段。`details` 说明原因，可能包含引用列表与替代方案。如果其中有 `ack`，确认影响后把它加入同一请求再发送一次即可。
 

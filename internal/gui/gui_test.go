@@ -751,12 +751,12 @@ func TestCreatureGUI(t *testing.T) {
 	must(err)
 	_, err = h.p.SaveScriptText("creature/sd/animation/stand.ani",
 		"#PVF_File\r\n[LOOP]\r\n1\r\n[FRAME MAX]\r\n2\r\n"+
-			"[FRAME000]\r\n\t[IMAGE]\r\n\t\t`Item/Weapon/sword.img`\t1\r\n\t[DELAY]\r\n\t\t100\r\n"+
-			"[FRAME001]\r\n\t[IMAGE]\r\n\t\t`Item/Weapon/sword.img`\t0\r\n\t[DELAY]\r\n\t\t100\r\n")
+			"[FRAME000]\r\n\t[IMAGE]\r\n\t\t`Item/Weapon/sword.img`\t1\r\n\t[IMAGE POS]\r\n\t\t-10\t-20\r\n\t[DELAY]\r\n\t\t100\r\n"+
+			"[FRAME001]\r\n\t[IMAGE]\r\n\t\t`Item/Weapon/sword.img`\t0\r\n\t[IMAGE POS]\r\n\t\t-10\t-20\r\n\t[DELAY]\r\n\t\t100\r\n")
 	must(err)
 	_, err = h.p.SaveScriptText("creature/sd/animation/walk.ani",
 		"#PVF_File\r\n[LOOP]\r\n1\r\n[FRAME MAX]\r\n1\r\n"+
-			"[FRAME000]\r\n\t[IMAGE]\r\n\t\t`Item/Weapon/sword.img`\t0\r\n\t[DELAY]\r\n\t\t100\r\n")
+			"[FRAME000]\r\n\t[IMAGE]\r\n\t\t`Item/Weapon/sword.img`\t0\r\n\t[IMAGE POS]\r\n\t\t-10\t-20\r\n\t[DELAY]\r\n\t\t100\r\n")
 	must(err)
 	_, err = h.p.SaveScriptText("creature/sd/mage.cre", "#PVF_File\r\n"+
 		"[name]\r\n`SD 女法師寵物`\r\n"+

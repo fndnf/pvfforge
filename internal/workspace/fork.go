@@ -122,6 +122,9 @@ func (w *Workspace) ForkAsset(req ForkAssetRequest) (*ForkAssetResult, error) {
 			return nil, err
 		}
 	}
+	if forkedRaw, err = tx.binaryANI(newPath, forkedRaw); err != nil {
+		return nil, err
+	}
 	tx.put(newPath, forkedRaw)
 
 	if registered {

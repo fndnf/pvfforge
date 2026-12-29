@@ -238,8 +238,13 @@ func TestBinaryANI(t *testing.T) {
 		!strings.HasPrefix(v.Text, "#PVF_File") || !strings.Contains(v.Text, "`Item/Weapon/sword.img`") {
 		t.Fatalf("view: %+v", v)
 	}
-	if _, err := p.SaveScriptText(edANI, v.Text); err == nil {
-		t.Error("the text of a binary animation was saved")
+	if v.ANITextLoss != "" {
+		t.Errorf("read-only: %s", v.ANITextLoss)
+	}
+	s, err := p.SaveScriptText(edNoImage, strings.ReplaceAll(load(t, p, edNoImage).Text, "-14\t-28", "-15\t-28"))
+	must(t, err)
+	if !s.IsBinaryANI || !s.Staged || !strings.Contains(s.Text, "-15\t-28") {
+		t.Errorf("saved view: %+v", s)
 	}
 	if s := load(t, p, edANIText); s.IsBinaryANI || !s.IsScript {
 		t.Errorf("script animation: %+v", s)

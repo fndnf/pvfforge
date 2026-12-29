@@ -31,6 +31,7 @@ const (
 	IssueCompressedNut      = "compressed_nut"
 	IssueBacktickUnbalanced = "backtick_unbalanced"
 	IssueColumnMismatch     = "column_mismatch"
+	IssueANIFormat          = "ani_format"
 )
 
 type ValidationIssue struct {
@@ -92,6 +93,11 @@ func (w *Workspace) validate() ValidationReport {
 			baseline, _ = w.readBlob(f.OriginHash)
 		}
 		w.report(&r, p, w.inspect(p, raw, baseline, false), w.inspect(p, baseline, nil, true))
+		if msg := w.aniFormatProblem(p, raw); msg != "" {
+			r.add(SeverityError, IssueANIFormat, p, "%s", msg)
+		} else if isANI(p) && pvf.IsBinaryScript(raw) {
+			r.add(SeverityWarning, IssuePreExisting, p, "the original PVF already stores this animation as a token script, so the format was kept; if the client crashes on it, delete the file and stage its text again to convert it")
+		}
 	}
 	if len(deleted) > 0 {
 		w.checkDanglingRegistrations(&r, deleted)

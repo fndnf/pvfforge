@@ -694,6 +694,13 @@ func (w *Workspace) ImportPackage(req ImportPackageRequest) (*ImportPackageResul
 				scriptText, n = adaptTextForEncoding(scriptText, tx.enc)
 				res.ConvertedZHCount += n
 			}
+			// A binary animation refers to client images only, so there are no references to rewrite.
+			if isANI(dstPath) && !tx.keepsScriptANI(dstPath) {
+				if compiled, err = tx.compileANI(dstPath, scriptText); err != nil {
+					return nil, err
+				}
+				break
+			}
 			tokens, err := tx.compilePackageScript(f.Path, scriptText)
 			if err != nil {
 				return nil, fmt.Errorf("compile %q: %w", f.Path, err)
