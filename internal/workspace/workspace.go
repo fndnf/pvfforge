@@ -42,6 +42,18 @@ type Options struct {
 	Ref *pvf.Archive
 }
 
+// EncodingMismatchError reports staged changes that were made with the PVF open in another encoding.
+type EncodingMismatchError struct {
+	Session, Opened pvf.Encoding
+}
+
+func (e *EncodingMismatchError) Error() string {
+	return fmt.Sprintf("the session has changes staged in encoding %s but the PVF was opened as %s; open it as %s, or discard the changes first",
+		e.Session, e.Opened, e.Session)
+}
+
+func (e *EncodingMismatchError) Unwrap() error { return ErrBaseMismatch }
+
 type Workspace struct {
 	dir string
 
@@ -399,7 +411,7 @@ func (w *Workspace) ReadText(path string) (text string, isScript bool, err error
 	if isBinaryAsset(raw) {
 		return "", false, fmt.Errorf("%q is a binary asset, not text", pvf.NormalizePath(path))
 	}
-	enc, _ := detectTextEncoding(raw, w.Encoding())
+	enc, _ := pvf.DetectTextEncoding(raw, w.Encoding())
 	text, err = pvf.DecodeText(raw, enc)
 	return text, false, err
 }

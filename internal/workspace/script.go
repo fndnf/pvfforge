@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"pvfforge/internal/pvf"
 )
@@ -571,64 +570,6 @@ func fixExponentFloats(text string) string {
 	return strings.Join(parts, "`")
 }
 
-func detectTextEncoding(raw []byte, archive pvf.Encoding) (enc pvf.Encoding, clean bool) {
-	ascii := true
-	for _, b := range raw {
-		if b >= utf8.RuneSelf {
-			ascii = false
-			break
-		}
-	}
-	if ascii {
-		return archive, true
-	}
-	if utf8.Valid(raw) {
-		return pvf.EncodingUTF8, true
-	}
-	// Order matters: common Hangul occupies a subset of the range of common GBK characters.
-	if commonShare(raw, 0xC8) >= 0.9 && decodesCleanly(raw, pvf.EncodingKR) {
-		return pvf.EncodingKR, true
-	}
-	if commonShare(raw, 0xD7) >= 0.9 && decodesCleanly(raw, pvf.EncodingCN) {
-		return pvf.EncodingCN, true
-	}
-	if decodesCleanly(raw, archive) {
-		return archive, true
-	}
-	if guess := pvf.DetectEncoding([][]byte{raw}); decodesCleanly(raw, guess) {
-		return guess, true
-	}
-	return archive, false
-}
-
-func commonShare(raw []byte, maxLead byte) float64 {
-	const minChars = 8
-	total, common := 0, 0
-	for i := 0; i+1 < len(raw); i++ {
-		if raw[i] < 0x80 {
-			continue
-		}
-		lead, trail := raw[i], raw[i+1]
-		i++
-		if lead >= 0xA1 && lead <= 0xA3 {
-			continue
-		}
-		total++
-		if lead >= 0xB0 && lead <= maxLead && trail >= 0xA1 {
-			common++
-		}
-	}
-	if total < minChars {
-		return 0
-	}
-	return float64(common) / float64(total)
-}
-
-func decodesCleanly(raw []byte, enc pvf.Encoding) bool {
-	s, err := pvf.DecodeText(raw, enc)
-	return err == nil && utf8.ValidString(s) && !strings.ContainsRune(s, unicode.ReplacementChar)
-}
-
 func lineEndings(s string) (crlf, lf int) {
 	crlf = strings.Count(s, "\r\n")
 	return crlf, strings.Count(s, "\n") - crlf
@@ -653,7 +594,7 @@ func (tx *txn) encodePlainText(filePath, text string, original []byte) ([]byte, 
 			return nil, fmt.Errorf("%q is a binary asset and cannot be replaced by text", filePath)
 		}
 		var clean bool
-		if enc, clean = detectTextEncoding(original, tx.enc); clean {
+		if enc, clean = pvf.DetectTextEncoding(original, tx.enc); clean {
 			old, _ := pvf.DecodeText(original, enc)
 			text = matchLineEndings(text, old)
 			if text == old {
@@ -708,7 +649,7 @@ func (tx *txn) encodeTextOver(filePath, text string, original []byte) ([]byte, e
 		} else if ani, _, ok := binaryANIText(filePath, original, tx.enc); ok {
 			beforeText = ani
 		} else if !isBinaryAsset(original) {
-			if enc, clean := detectTextEncoding(original, tx.enc); clean {
+			if enc, clean := pvf.DetectTextEncoding(original, tx.enc); clean {
 				beforeText, _ = pvf.DecodeText(original, enc)
 			}
 		}

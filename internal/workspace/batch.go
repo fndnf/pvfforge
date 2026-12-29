@@ -119,7 +119,7 @@ func (tx *txn) batchEditFile(p string, raw []byte, req BatchEditRequest) (data [
 		} else if isBinaryAsset(raw) {
 			return nil, "", fmt.Errorf("%q is a binary asset; text replacement is not possible", p)
 		} else {
-			enc, clean := detectTextEncoding(raw, tx.enc)
+			enc, clean := pvf.DetectTextEncoding(raw, tx.enc)
 			if !clean {
 				return nil, "", fmt.Errorf("%q does not decode cleanly; text replacement would corrupt it", p)
 			}

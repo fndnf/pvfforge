@@ -1,10 +1,12 @@
 package app
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 
 	"pvfforge/internal/pvf"
+	"pvfforge/internal/workspace"
 )
 
 func TestServiceLifecycle(t *testing.T) {
@@ -47,5 +49,37 @@ func TestServiceLifecycle(t *testing.T) {
 	}
 	if detail.Summary.Name != "测试长剑" || detail.Summary.Rarity != 4 || len(detail.BaseStats) == 0 {
 		t.Fatalf("unexpected detail: %+v", detail)
+	}
+}
+
+func TestAutoEncodingKeepsStagedChanges(t *testing.T) {
+	dir := t.TempDir()
+	path, session := filepath.Join(dir, "Script.pvf"), filepath.Join(dir, "session")
+	if err := pvf.CreateSyntheticArchive(path, nil, 1, map[string][]byte{"sqr/a.nut": []byte("x = 1;")}); err != nil {
+		t.Fatal(err)
+	}
+	svc := New(Config{}, filepath.Join(dir, "config.json"))
+	defer svc.Close()
+
+	// The archive has no text to judge, so auto resolves to tw, unlike the session.
+	if err := svc.OpenPVF(path, "", session, pvf.EncodingCN); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := svc.Workspace()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.StageScriptText("sqr/a.nut", "x = 2;", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.OpenPVF(path, "", session, pvf.EncodingAuto); err != nil {
+		t.Fatalf("auto must fall back to the encoding of the session: %v", err)
+	}
+	if ws, err = svc.Workspace(); err != nil || ws.Encoding() != pvf.EncodingCN || ws.Status().Modified != 1 {
+		t.Errorf("err=%v status=%+v", err, ws.Status())
+	}
+	var mismatch *workspace.EncodingMismatchError
+	if err := svc.OpenPVF(path, "", session, pvf.EncodingTW); !errors.As(err, &mismatch) {
+		t.Errorf("explicit other encoding: %v", err)
 	}
 }

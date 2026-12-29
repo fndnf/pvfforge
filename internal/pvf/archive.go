@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 type ContainerFormat string
@@ -209,13 +210,16 @@ func Open(path string, opts OpenOptions) (*Archive, error) {
 	}
 
 	if stBytes, err := a.ReadFile("stringtable.bin"); err == nil && len(stBytes) > 0 {
-		st, err := ParseStringTable(stBytes, enc)
+		strs, err := splitStringTable(stBytes)
 		if err != nil {
 			_ = a.Close()
 			return nil, fmt.Errorf("parse stringtable.bin: %w", err)
 		}
-		a.stringTable = st
-		a.encoding = st.Encoding()
+		if enc == EncodingAuto {
+			enc = a.detectEncoding(strs)
+		}
+		a.stringTable = decodeStringTable(strs, enc)
+		a.encoding = enc
 	} else {
 		if enc == EncodingAuto {
 			enc = EncodingTW
@@ -232,6 +236,77 @@ func Open(path string, opts OpenOptions) (*Archive, error) {
 	}
 
 	return a, nil
+}
+
+// detectEncoding judges the string table by the strings that scripts use. The table of a translated PVF
+// can hold more leftovers of the previous language than text in use.
+func (a *Archive) detectEncoding(strs [][]byte) Encoding {
+	const (
+		maxVisits    = 40000
+		maxScriptLen = 256 << 10
+		perScript    = 16 // so that a few long lists cannot outvote the rest
+		wantSamples  = 1200
+		minSamples   = 50
+		stride       = 1000003 // a prime: visits every entry once, spread over the archive
+	)
+	var samples [][]byte
+	seen := make(map[uint32]struct{})
+	n := len(a.entryList)
+	for i := 0; i < min(n, maxVisits) && len(samples) < wantSamples; i++ {
+		e := a.entryList[i*stride%n]
+		if e.DataLen < 7 || e.DataLen > maxScriptLen {
+			continue
+		}
+		raw, err := a.ReadEntry(e)
+		if err != nil || !IsBinaryScript(raw) {
+			continue
+		}
+		tokens, _ := DecodeTokens(raw)
+		taken := 0
+		for _, t := range tokens {
+			if t.Type != TokenString || int(t.Value) >= len(strs) || !hasHighBytes(strs[t.Value]) {
+				continue
+			}
+			if _, dup := seen[t.Value]; dup {
+				continue
+			}
+			seen[t.Value] = struct{}{}
+			samples = append(samples, strs[t.Value])
+			if taken++; taken == perScript {
+				break
+			}
+		}
+	}
+	if len(samples) < minSamples {
+		samples = append(samples, a.strFileSamples(wantSamples)...)
+	}
+	if len(samples) == 0 {
+		samples = strs
+	}
+	return DetectEncoding(samples)
+}
+
+// strFileSamples returns non-ASCII lines of .str files. UTF-8 files say nothing about the string table.
+func (a *Archive) strFileSamples(limit int) [][]byte {
+	var out [][]byte
+	for _, e := range a.entryList {
+		if !strings.HasSuffix(e.Path, ".str") {
+			continue
+		}
+		raw, err := a.ReadEntry(e)
+		if err != nil || utf8.Valid(raw) {
+			continue
+		}
+		for _, line := range bytes.Split(raw, []byte("\n")) {
+			if !hasHighBytes(line) {
+				continue
+			}
+			if out = append(out, line); len(out) == limit {
+				return out
+			}
+		}
+	}
+	return out
 }
 
 func (a *Archive) Close() error {

@@ -621,9 +621,8 @@ func DecodeFileText(path string, raw []byte, st *StringTable, sv *StringView, en
 		return txt, true, err
 	}
 
-	if bytes.Contains(raw[:min(len(raw), 512)], []byte{0}) && !strings.HasSuffix(NormalizePath(path), ".str") {
-		txt, err := DecodeText(raw, enc)
-		return txt, false, err
+	if !bytes.Contains(raw[:min(len(raw), 512)], []byte{0}) || strings.HasSuffix(NormalizePath(path), ".str") {
+		enc, _ = DetectTextEncoding(raw, enc)
 	}
 	txt, err := DecodeText(raw, enc)
 	return txt, false, err

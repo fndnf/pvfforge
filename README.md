@@ -45,7 +45,7 @@
 
 - **无损 PVF 内核（`internal/pvf`）**
   - 完整读写 Legacy `Script.pvf` 容器（CRC32 / ROL32 加解密、5 字节脚本 token 双向编解码、`stringtable.bin` & `.lst` 注册表）。
-  - 自动编码识别（`TW/Big5`、`CN/GBK`、`KR/CP949`、`JP/SJIS`、`UTF-8`），写回时执行严格可逆编码检查，拦截中文乱码。
+  - 自动编码识别（`TW/Big5`、`CN/GBK`、`KR/CP949`、`JP/SJIS`、`UTF-8`），写回时执行严格可逆编码检查，拦截中文乱码；字符串表按脚本实际引用的文本判断，`.str` 等文本文件逐个识别，兼容多种编码混用的 PVF。
   - 未修改条目采用原始字节直通（Raw Passthrough）重打包，42 万级文件全包无损重打包仅需秒级。
 - **安全暂存工作流（`internal/workspace`）**
   - **原 PVF 全程只读**，所有人工与 AI Agent 修改均写入隔离暂存区（NTFS 兼容哈希 + Manifest）。

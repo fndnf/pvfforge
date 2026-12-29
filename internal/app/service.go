@@ -254,6 +254,16 @@ func (s *Service) OpenPVF(pvfPath, refPath, sessionDir string, enc pvf.Encoding)
 	}
 
 	ws, err := workspace.Open(sessionDir, base, workspace.Options{Ref: ref})
+	var mismatch *workspace.EncodingMismatchError
+	if enc == pvf.EncodingAuto && errors.As(err, &mismatch) {
+		// Detection changed since the changes were staged. They stay usable only in their own encoding.
+		reopened, openErr := pvf.Open(pvfPath, pvf.OpenOptions{Encoding: mismatch.Session})
+		if openErr == nil {
+			_ = base.Close()
+			base = reopened
+			ws, err = workspace.Open(sessionDir, base, workspace.Options{Ref: ref})
+		}
+	}
 	if err != nil {
 		_ = base.Close()
 		if ref != nil {

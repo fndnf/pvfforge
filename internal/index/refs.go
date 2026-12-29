@@ -158,7 +158,7 @@ func (idx *Index) FindReferences(target string, opts RefSearchOptions) []Referen
 				if err != nil || len(raw) == 0 || pvf.IsBinaryScript(raw) {
 					continue
 				}
-				txt, _ := pvf.DecodeText(raw, idx.provider.Encoding())
+				txt := idx.decodeText(raw)
 				if pos := strings.Index(strings.ToLower(txt), strings.ToLower(target)); pos >= 0 {
 					start := max(0, pos-40)
 					end := min(len(txt), pos+len(target)+60)
@@ -318,7 +318,7 @@ func (idx *Index) FindReferences(target string, opts RefSearchOptions) []Referen
 						}
 					}
 				} else if strings.HasSuffix(p, ".nut") || strings.HasSuffix(p, ".txt") || strings.HasSuffix(p, ".str") {
-					txt, _ := pvf.DecodeText(raw, idx.provider.Encoding())
+					txt := idx.decodeText(raw)
 					low := strings.ToLower(txt)
 					if pos := strings.Index(low, targetLower); pos >= 0 {
 						start := max(0, pos-40)
@@ -635,4 +635,10 @@ func sortedKeys(m map[string]struct{}) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+func (idx *Index) decodeText(raw []byte) string {
+	enc, _ := pvf.DetectTextEncoding(raw, idx.provider.Encoding())
+	txt, _ := pvf.DecodeText(raw, enc)
+	return txt
 }

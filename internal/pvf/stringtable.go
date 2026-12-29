@@ -33,6 +33,17 @@ func NewStringTable(enc Encoding) *StringTable {
 }
 
 func ParseStringTable(raw []byte, enc Encoding) (*StringTable, error) {
+	rawSlices, err := splitStringTable(raw)
+	if err != nil {
+		return nil, err
+	}
+	if enc == "" || enc == EncodingAuto {
+		enc = DetectEncoding(rawSlices)
+	}
+	return decodeStringTable(rawSlices, enc), nil
+}
+
+func splitStringTable(raw []byte) ([][]byte, error) {
 	if len(raw) < 4 {
 		return nil, fmt.Errorf("stringtable.bin too small (%d bytes)", len(raw))
 	}
@@ -55,15 +66,14 @@ func ParseStringTable(raw []byte, enc Encoding) (*StringTable, error) {
 		copy(buf, raw[start:end])
 		rawSlices[i] = buf
 	}
+	return rawSlices, nil
+}
 
-	if enc == "" || enc == EncodingAuto {
-		enc = DetectEncoding(rawSlices)
-	}
-
+func decodeStringTable(rawSlices [][]byte, enc Encoding) *StringTable {
 	st := &StringTable{
 		encoding: enc,
-		entries:  make([]StringEntry, count),
-		byText:   make(map[string]int, count),
+		entries:  make([]StringEntry, len(rawSlices)),
+		byText:   make(map[string]int, len(rawSlices)),
 	}
 	for i, b := range rawSlices {
 		txt, _ := DecodeText(b, enc)
@@ -76,7 +86,7 @@ func ParseStringTable(raw []byte, enc Encoding) (*StringTable, error) {
 			st.byText[txt] = i
 		}
 	}
-	return st, nil
+	return st
 }
 
 func (st *StringTable) Encoding() Encoding {
@@ -203,6 +213,8 @@ func NewStringView() *StringView {
 	return &StringView{}
 }
 
+// LoadStringView reads the .str files listed in n_string.lst. Each file is decoded in its own encoding:
+// repacked PVFs mix them. enc is the encoding of the archive.
 func LoadStringView(lstData []byte, st *StringTable, enc Encoding, readFile func(path string) ([]byte, error)) (*StringView, error) {
 	sv := &StringView{}
 	if len(lstData) < 12 || !IsBinaryScript(lstData) {
@@ -229,7 +241,8 @@ func LoadStringView(lstData []byte, st *StringTable, enc Encoding, readFile func
 		if err != nil || len(raw) == 0 {
 			continue
 		}
-		text, _ := DecodeText(raw, enc)
+		fileEnc, _ := DetectTextEncoding(raw, enc)
+		text, _ := DecodeText(raw, fileEnc)
 		ParseStrContent(text, sf.Entries)
 	}
 	return sv, nil

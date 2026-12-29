@@ -270,6 +270,29 @@ func TestStageTextOverlayAndPersistence(t *testing.T) {
 	check(w)
 }
 
+func TestSessionFollowsEncodingOnlyWhenClean(t *testing.T) {
+	base := baseFixture().build(t, "Script.pvf")
+	other := openArchive(t, base.FilePath(), pvf.EncodingCN)
+	dir := filepath.Join(t.TempDir(), "s1")
+	w := openWS(t, dir, base, nil)
+	must(t, w.StageScriptText(swordPath, strings.Replace(swordText, "[name]", "[name]\r\n`新增文字`\r\n[name]", 1), ""))
+
+	var mismatch *EncodingMismatchError
+	if _, err := Open(dir, other, Options{}); !errors.As(err, &mismatch) || mismatch.Session != pvf.EncodingTW || mismatch.Opened != pvf.EncodingCN {
+		t.Fatalf("staged changes in another encoding: %v", err)
+	}
+
+	must(t, w.RollbackAll())
+	moved := openWS(t, dir, other, nil)
+	if s := moved.Status(); !s.Clean || s.Encoding != pvf.EncodingCN || s.StringsAdded != 0 || len(moved.History()) != 0 {
+		t.Errorf("moved session = %+v, history %+v", s, moved.History())
+	}
+	must(t, moved.StageScriptText("sqr/a.nut", "local y = 2;\r\n", ""))
+	if again := openWS(t, dir, other, nil); again.Status().Modified != 1 {
+		t.Errorf("reopened = %+v", again.Status())
+	}
+}
+
 func TestOpenRejectsForeignOrDamagedSession(t *testing.T) {
 	base := baseFixture().build(t, "Script.pvf")
 	dir := filepath.Join(t.TempDir(), "s1")
@@ -390,14 +413,14 @@ func TestDetectTextEncoding(t *testing.T) {
 	} {
 		raw, err := pvf.EncodeTextStrict(c.text, c.enc)
 		must(t, err)
-		if got, clean := detectTextEncoding(raw, pvf.EncodingTW); got != c.enc || !clean {
+		if got, clean := pvf.DetectTextEncoding(raw, pvf.EncodingTW); got != c.enc || !clean {
 			t.Errorf("%q in %s detected as %s (clean %t)", c.text, c.enc, got, clean)
 		}
 	}
-	if enc, clean := detectTextEncoding([]byte("plain"), pvf.EncodingKR); enc != pvf.EncodingKR || !clean {
+	if enc, clean := pvf.DetectTextEncoding([]byte("plain"), pvf.EncodingKR); enc != pvf.EncodingKR || !clean {
 		t.Errorf("ascii: %s %t", enc, clean)
 	}
-	if _, clean := detectTextEncoding([]byte("\xff\xff\xff"), pvf.EncodingTW); clean {
+	if _, clean := pvf.DetectTextEncoding([]byte("\xff\xff\xff"), pvf.EncodingTW); clean {
 		t.Error("garbage must not be clean")
 	}
 

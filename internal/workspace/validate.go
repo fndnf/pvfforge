@@ -274,7 +274,7 @@ func (w *Workspace) inspectText(p string, raw, baseline []byte) []finding {
 		return nil
 	}
 	archiveEnc := w.base.Encoding()
-	enc, clean := detectTextEncoding(raw, archiveEnc)
+	enc, clean := pvf.DetectTextEncoding(raw, archiveEnc)
 	severity := SeverityWarning
 	if isKnownTextFile(p) {
 		severity = SeverityError
@@ -286,7 +286,7 @@ func (w *Workspace) inspectText(p string, raw, baseline []byte) []finding {
 	if enc != archiveEnc {
 		sameAsBase := false
 		if len(baseline) > 0 {
-			if was, ok := detectTextEncoding(baseline, archiveEnc); ok && was == enc {
+			if was, ok := pvf.DetectTextEncoding(baseline, archiveEnc); ok && was == enc {
 				sameAsBase = true
 			}
 		}
