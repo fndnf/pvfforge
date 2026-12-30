@@ -203,9 +203,9 @@ func TestOpenFailure(t *testing.T) {
 	h.lacks("missing.pvf")
 }
 
-func TestNkpiIsShownAsReadOnly(t *testing.T) {
+func TestNkpiIsMarkedAsExperimental(t *testing.T) {
 	h := startWith(t, app.Config{PVFPath: "../pvf/testdata/nkpi.bin", SessionDir: t.TempDir()}, filepath.Join(t.TempDir(), "config.json"))
-	h.wants("只读", "utf8")
+	h.wants("NKPI 试验", "utf8")
 	h.shot("nkpi")
 }
 

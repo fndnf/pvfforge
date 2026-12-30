@@ -11,7 +11,7 @@
 | 环境变量 | 说明 | 示例 |
 |---|---|---|
 | `PVFFORGE_TEST_PVF` | 用于端到端回归测试的未加密 `Script.pvf` 文件路径 | `/path/to/Script.pvf` |
-| `PVFFORGE_TEST_NKPI` | 用于只读回归测试的 NKPI 格式（DNF90 等新版客户端）`Script.pvf` 文件路径 | `/path/to/Script.pvf` |
+| `PVFFORGE_TEST_NKPI` | 用于读取和保存回归测试的 NKPI 格式（DNF90 等新版客户端）`Script.pvf` 文件路径 | `/path/to/Script.pvf` |
 | `PVFFORGE_TEST_CLIENT_DIR` | 包含客户端 `ImagePacks2`（`.NPK` 贴图包）的目录 | `/path/to/client/ImagePacks2` |
 | `PVFFORGE_TEST_KB_DIR` | 可选的外部知识库目录（默认优先使用随程序内嵌的 `kb/` 编译产物） | `/path/to/kb` |
 | `PVFFORGE_TEST_WHITELIST` | 客户端贴图瘦身基础保护白名单文件（每行一个 `.img` 路径） | `/path/to/client_img_whitelist.txt` |

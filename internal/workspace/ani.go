@@ -13,12 +13,19 @@ func isANI(filePath string) bool { return path.Ext(filePath) == ".ani" }
 
 // scriptANIInBase reports whether the original PVF stores the animation as a token script. Only such
 // files keep that format: the client crashes on token scripts where it expects a binary animation.
+// NKPI archives store all animations as scripts.
 func (w *Workspace) scriptANIInBase(filePath string) bool {
+	if w.isNkpi() {
+		return true
+	}
 	raw, err := w.base.ReadFile(filePath)
 	return err == nil && pvf.IsBinaryScript(raw)
 }
 
 func (tx *txn) keepsScriptANI(filePath string) bool {
+	if tx.w.isNkpi() {
+		return true
+	}
 	if !tx.has(filePath) || !tx.w.scriptANIInBase(filePath) {
 		return false
 	}

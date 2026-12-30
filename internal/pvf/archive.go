@@ -343,8 +343,14 @@ func (a *Archive) Encoding() Encoding        { return a.encoding }
 func (a *Archive) StringTable() *StringTable { return a.stringTable }
 func (a *Archive) StringView() *StringView   { return a.stringView }
 
-// ReadOnly reports whether the format of the archive can be read but not written.
-func (a *Archive) ReadOnly() bool { return a.format == FormatNewNkpi }
+// Identity returns bytes that tell archives apart even if their files are equal. Staged changes refer to
+// strings by their index, which for NKPI archives depends on more than the content of the files.
+func (a *Archive) Identity() []byte {
+	if a.nkpi != nil {
+		return a.nkpi.digest[:]
+	}
+	return a.GUID()
+}
 
 func (a *Archive) Entry(path string) (*Entry, bool) {
 	e, ok := a.entries[NormalizePath(path)]
@@ -436,9 +442,6 @@ type RepackOptions struct {
 }
 
 func (a *Archive) Repack(destPath string, opts RepackOptions) error {
-	if a.ReadOnly() {
-		return ErrReadOnly
-	}
 	if destPath == "" {
 		return errors.New("destination path is required")
 	}
@@ -452,6 +455,17 @@ func (a *Archive) Repack(destPath string, opts RepackOptions) error {
 
 	if _, err := os.Stat(absDest); err == nil && !opts.AllowOverwrite {
 		return fmt.Errorf("destination %q already exists (pass AllowOverwrite=true or choose a new output path)", absDest)
+	}
+
+	if a.nkpi != nil {
+		if sameFile {
+			return nkpiLimit("只能另存为新文件，不能覆盖原 PVF")
+		}
+		write, err := a.repackNkpi(opts)
+		if err != nil {
+			return err
+		}
+		return a.writeDest(absDest, false, opts, write)
 	}
 
 	overrideMap := make(map[string]FileOverride, len(opts.Overrides))
@@ -568,6 +582,57 @@ func (a *Archive) Repack(destPath string, opts RepackOptions) error {
 	treeChecksum := CreateBuffKey(treeBuf, alignedTreeSize, uint32(len(items)))
 	encTree := EncryptBlock(treeBuf, treeChecksum)
 
+	return a.writeDest(absDest, sameFile, opts, func(bw *bufio.Writer) error {
+		if err := binary.Write(bw, binary.LittleEndian, int32(len(a.guid))); err != nil {
+			return err
+		}
+		if _, err := bw.Write(a.guid); err != nil {
+			return err
+		}
+		if err := binary.Write(bw, binary.LittleEndian, a.fileVersion); err != nil {
+			return err
+		}
+		if err := binary.Write(bw, binary.LittleEndian, int32(alignedTreeSize)); err != nil {
+			return err
+		}
+		if err := binary.Write(bw, binary.LittleEndian, treeChecksum); err != nil {
+			return err
+		}
+		if err := binary.Write(bw, binary.LittleEndian, int32(len(items))); err != nil {
+			return err
+		}
+		if _, err := bw.Write(encTree); err != nil {
+			return err
+		}
+
+		for i := range items {
+			it := &items[i]
+			if it.blockLen == 0 {
+				continue
+			}
+			if it.srcEntry != nil {
+				rawEnc, err := a.ReadEntryRawEncrypted(it.srcEntry)
+				if err != nil {
+					return err
+				}
+				if _, err := bw.Write(rawEnc); err != nil {
+					return err
+				}
+			} else {
+				encBlock := EncryptBlock(it.plainData, it.checksum)
+				if _, err := bw.Write(encBlock); err != nil {
+					return err
+				}
+			}
+		}
+
+		_, err := bw.Write(FooterSignature)
+		return err
+	})
+}
+
+// writeDest writes the archive next to its destination and moves it there once it is complete.
+func (a *Archive) writeDest(absDest string, sameFile bool, opts RepackOptions, write func(*bufio.Writer) error) error {
 	destDir := filepath.Dir(absDest)
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return fmt.Errorf("create output directory: %w", err)
@@ -586,50 +651,7 @@ func (a *Archive) Repack(destPath string, opts RepackOptions) error {
 	}()
 
 	bw := bufio.NewWriterSize(tmpFile, 1<<20)
-	if err := binary.Write(bw, binary.LittleEndian, int32(len(a.guid))); err != nil {
-		return err
-	}
-	if _, err := bw.Write(a.guid); err != nil {
-		return err
-	}
-	if err := binary.Write(bw, binary.LittleEndian, a.fileVersion); err != nil {
-		return err
-	}
-	if err := binary.Write(bw, binary.LittleEndian, int32(alignedTreeSize)); err != nil {
-		return err
-	}
-	if err := binary.Write(bw, binary.LittleEndian, treeChecksum); err != nil {
-		return err
-	}
-	if err := binary.Write(bw, binary.LittleEndian, int32(len(items))); err != nil {
-		return err
-	}
-	if _, err := bw.Write(encTree); err != nil {
-		return err
-	}
-
-	for i := range items {
-		it := &items[i]
-		if it.blockLen == 0 {
-			continue
-		}
-		if it.srcEntry != nil {
-			rawEnc, err := a.ReadEntryRawEncrypted(it.srcEntry)
-			if err != nil {
-				return err
-			}
-			if _, err := bw.Write(rawEnc); err != nil {
-				return err
-			}
-		} else {
-			encBlock := EncryptBlock(it.plainData, it.checksum)
-			if _, err := bw.Write(encBlock); err != nil {
-				return err
-			}
-		}
-	}
-
-	if _, err := bw.Write(FooterSignature); err != nil {
+	if err := write(bw); err != nil {
 		return err
 	}
 	if err := bw.Flush(); err != nil {

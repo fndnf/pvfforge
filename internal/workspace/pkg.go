@@ -460,6 +460,9 @@ type ImportPackageResult struct {
 func (w *Workspace) ImportPackage(req ImportPackageRequest) (*ImportPackageResult, error) {
 	w.opMu.Lock()
 	defer w.opMu.Unlock()
+	if w.isNkpi() {
+		return nil, fmt.Errorf("%w：不能导入资源包", pvf.ErrNkpiLimit)
+	}
 
 	pkg := req.Package
 	if pkg == nil {

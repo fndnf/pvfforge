@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"compress/zlib"
 	"encoding/binary"
-	"errors"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -59,6 +60,8 @@ func writeNkpi(t *testing.T, files []nkpiTestFile, extra ...string) string {
 		return buf.Bytes()
 	}
 
+	hash := nkpiHashLists{}
+	named := map[string]bool{}
 	var table, groups, body, group []byte
 	count := 0
 	flush := func() {
@@ -87,6 +90,11 @@ func writeNkpi(t *testing.T, files []nkpiTestFile, extra ...string) string {
 		if dir != "" {
 			dirRef = intern(strings.TrimSuffix(dir, "/"))
 		}
+		named[name] = true
+		if dir != "" {
+			named[strings.TrimSuffix(dir, "/")] = true
+		}
+		hash.files = append(hash.files, intern(name), dirRef)
 		for _, v := range []uint32{intern(name), dirRef, uint32(count), uint32(len(group)), uint32(len(raw)), f.kind} {
 			table = le.AppendUint32(table, v)
 		}
@@ -97,23 +105,24 @@ func writeNkpi(t *testing.T, files []nkpiTestFile, extra ...string) string {
 	}
 	nkpiCrypt("grpi", nkpiDataSalt, groups)
 
-	names := make([]byte, 8)
-	for _, p := range []struct {
-		key  string
-		mask uint32
-		data []byte
-	}{{"StRa", 0xAA74472E, ascii}, {"StRw", 0x9A82F037, wide}} {
-		packed := pack(p.data)
+	names := []byte("unknown!")
+	for i, p := range []nkpiStrings{nkpiASCII, nkpiWide} {
+		data := [][]byte{ascii, wide}[i]
+		packed := pack(data)
 		names = le.AppendUint32(names, uint32(len(packed))^p.mask)
-		names = le.AppendUint32(names, uint32(len(p.data))^uint32(len(packed)))
+		names = le.AppendUint32(names, uint32(len(data))^uint32(len(packed)))
 		nkpiCrypt(p.key, nkpiStringSalt, packed)
 		names = append(names, packed...)
 	}
 
-	hash := []byte("unused by the reader")
+	for _, s := range slices.SortedFunc(maps.Keys(named), compareUTF16) {
+		hash.names = append(hash.names, refs[s])
+	}
+	rawHash := hash.encode()
+	nkpiCrypt("hash", nkpiDataSalt, rawHash)
 	header := make([]byte, nkpiHeaderLen)
-	copy(header, "nkpi")
-	for off, v := range map[int]int{24: len(files), 32: len(body), 36: count, 40: len(hash), 44: len(names)} {
+	copy(header, "nkpi header with bytes unknown")
+	for off, v := range map[int]int{24: len(files), 32: len(body), 36: count, 40: len(rawHash), 44: len(names)} {
 		le.PutUint32(header[off:], uint32(v))
 	}
 	nkpiCrypt("hEAd", nkpiDataSalt, header)
@@ -122,7 +131,7 @@ func writeNkpi(t *testing.T, files []nkpiTestFile, extra ...string) string {
 	}
 
 	out := filepath.Join(t.TempDir(), "Script.pvf")
-	if err := os.WriteFile(out, bytes.Join([][]byte{header, table, hash, names, groups, body}, nil), 0o644); err != nil {
+	if err := os.WriteFile(out, bytes.Join([][]byte{header, table, rawHash, names, groups, body}, nil), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return out
@@ -137,7 +146,13 @@ var nkpiSample = []nkpiTestFile{
 }
 
 // TestNkpiSampleFile keeps the sample that tests of other packages open in step with the writer above.
+// PVFFORGE_UPDATE_SAMPLE=1 writes it again.
 func TestNkpiSampleFile(t *testing.T) {
+	if os.Getenv("PVFFORGE_UPDATE_SAMPLE") != "" {
+		if err := copyFile(writeNkpi(t, nkpiSample), "testdata/nkpi.bin"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	a, err := Open("testdata/nkpi.bin", OpenOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -185,10 +200,6 @@ func TestNkpiReadsAsLegacy(t *testing.T) {
 		t.Errorf("text file: %q", got)
 	}
 	read("n_string.lst")
-
-	if err := a.Repack(filepath.Join(t.TempDir(), "out.pvf"), RepackOptions{}); !errors.Is(err, ErrReadOnly) {
-		t.Errorf("repack: %v", err)
-	}
 }
 
 func TestNkpiChecksumIgnoresStringPositions(t *testing.T) {

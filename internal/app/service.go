@@ -32,7 +32,7 @@ type InfoSummary struct {
 	SessionDir    string                  `json:"session_dir,omitempty"`
 	Encoding      pvf.Encoding            `json:"encoding,omitempty"`
 	FileCount     int                     `json:"file_count,omitempty"`
-	ReadOnly      bool                    `json:"read_only,omitempty"`
+	Format        pvf.ContainerFormat     `json:"format,omitempty"`
 	StringCount   int                     `json:"string_count,omitempty"`
 	StrViewFiles  int                     `json:"str_view_files,omitempty"`
 	RegistryCount int                     `json:"registry_count,omitempty"`
@@ -411,7 +411,7 @@ func (s *Service) Info(withIndex bool) InfoSummary {
 	if ws != nil {
 		info.Encoding = ws.Encoding()
 		info.FileCount = ws.FileCount()
-		info.ReadOnly = ws.Archive().ReadOnly()
+		info.Format = ws.Archive().Format()
 		info.StringCount = ws.StringTable().Count()
 		info.StrViewFiles = ws.StringView().FileCount()
 		st := ws.Status()
