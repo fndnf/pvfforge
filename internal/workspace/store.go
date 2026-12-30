@@ -219,9 +219,9 @@ func (w *Workspace) load() error {
 		if err := w.checkManifest(&m, info); err != nil {
 			return err
 		}
-		if m.Base.Encoding != info.Encoding {
-			// Nothing is staged, so the session can move to the new encoding. Its history refers to
-			// strings of the old one and cannot be restored.
+		if m.Base.Fingerprint != info.Fingerprint || m.Base.Encoding != info.Encoding {
+			// Nothing is staged, so the session can move to the new content or encoding. Its history
+			// refers to files and strings of the old one and cannot be restored.
 			break
 		}
 		if err := w.loadStrings(st, info); err != nil {
@@ -245,12 +245,33 @@ func (w *Workspace) load() error {
 	return nil
 }
 
+// SetAside renames a session directory so that a new session can start in its place, and returns the
+// new path. Nothing is deleted.
+func SetAside(dir string) (string, error) {
+	stamp := dir + "-old-" + time.Now().Format("20060102-150405")
+	to := stamp
+	for i := 1; ; i++ {
+		_, err := os.Lstat(to)
+		if errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		to = fmt.Sprintf("%s-%d", stamp, i)
+	}
+	if err := os.Rename(dir, to); err != nil {
+		return "", fmt.Errorf("set the old session aside: %w", err)
+	}
+	return to, nil
+}
+
 func (w *Workspace) checkManifest(m *manifest, info baseInfo) error {
 	if m.Version != storeVersion {
 		return fmt.Errorf("session %q uses unsupported format version %d", w.dir, m.Version)
 	}
-	if m.Base.Fingerprint != info.Fingerprint {
-		return fmt.Errorf("%w: %q was staged against %q, whose content differs from %q", ErrBaseMismatch, w.dir, m.Base.Path, info.Path)
+	if m.Base.Fingerprint != info.Fingerprint && len(m.Files) > 0 {
+		return &BaseMismatchError{Dir: w.dir, StagedOn: m.Base.Path, Opened: info.Path, Files: len(m.Files)}
 	}
 	if m.Base.Encoding != info.Encoding && len(m.Files) > 0 {
 		return &EncodingMismatchError{Session: m.Base.Encoding, Opened: info.Encoding}

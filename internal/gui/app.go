@@ -254,6 +254,7 @@ func (a *App) openPVF(path string, open func() error, save bool) {
 		err := open()
 		var refErr *presenter.RefError
 		var encErr *workspace.EncodingMismatchError
+		var baseErr *workspace.BaseMismatchError
 		opened := err == nil || errors.As(err, &refErr)
 		if opened && save {
 			if serr := a.p.SaveConfig(); serr != nil && err == nil {
@@ -266,8 +267,9 @@ func (a *App) openPVF(path string, open func() error, save bool) {
 			switch {
 			case errors.As(err, &encErr):
 				a.banner.Set(fmt.Sprintf("暂存区的修改是按 %s 编码保存的，不能改用 %s 打开。请先导出或回滚这些修改，再切换编码。", encErr.Session, encErr.Opened))
-			case errors.Is(err, workspace.ErrBaseMismatch):
-				a.banner.Set("暂存会话属于另一份 PVF（原文件可能已被替换），未打开。请重新选择 PVF，或用 --session 指定新的会话目录。")
+			case errors.As(err, &baseErr):
+				a.banner.Set("暂存区的修改属于另一份 PVF（原文件可能已被替换），未打开 " + path + "。重新打开它可以新建会话。")
+				a.askNewSession(path, baseErr, open, save)
 			case !opened:
 				a.banner.Set("无法打开 " + path + "：" + err.Error())
 			case err != nil:
@@ -292,6 +294,26 @@ func (a *App) openPVF(path string, open func() error, save bool) {
 				a.loadPage()
 			})
 		}
+	})
+}
+
+func (a *App) askNewSession(path string, old *workspace.BaseMismatchError, open func() error, save bool) {
+	a.ask.Set(&question{
+		title: "暂存区的修改属于另一份 PVF",
+		detail: fmt.Sprintf("%s 的内容和暂存时不一样，可能已被替换。暂存区里还有 %d 个文件的修改，是基于原来那份 PVF 做的，不能直接用在现在的文件上。\n\n可以新建会话来打开它。旧的暂存内容不会删除，原会话目录会改名保留（加上 -old-时间）：\n%s",
+			path, old.Files, old.Dir),
+		yes: "新建会话并打开", no: "取消",
+		do: func() {
+			a.openPVF(path, func() error {
+				kept, err := a.p.OpenInNewSession(old.Dir, open)
+				if kept != "" {
+					a.c.Post(func() {
+						a.c.AddToast(ui.Toast{Title: "旧的暂存内容已保留", Description: kept, Type: "success", Timeout: 8 * time.Second})
+					})
+				}
+				return err
+			}, save)
+		},
 	})
 }
 

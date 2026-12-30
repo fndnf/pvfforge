@@ -620,6 +620,88 @@ func TestSwitchPVFGuardsDrafts(t *testing.T) {
 	}
 }
 
+// The usual way to publish an edit: export a new PVF, then copy it over the original.
+func TestOpenReplacedPVF(t *testing.T) {
+	stage := func(t *testing.T) (cfg app.Config, cfgPath string) {
+		t.Helper()
+		cfg, cfgPath = fx.Config(t, false)
+		p := presenter.New(app.New(cfg, cfgPath))
+		defer p.Close()
+		if err := p.OpenPVF(cfg.PVFPath); err != nil {
+			t.Fatal(err)
+		}
+		it, err := p.LoadItem(fx.Coat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.SaveScriptText(fx.Coat, strings.Replace(it.Text, "羊毛背心", "丝绸背心", 1)); err != nil {
+			t.Fatal(err)
+		}
+		return cfg, cfgPath
+	}
+	replace := func(t *testing.T, cfg app.Config) {
+		t.Helper()
+		fx.WritePVF(t, filepath.Dir(cfg.PVFPath), filepath.Base(cfg.PVFPath), func(m map[string]string) {
+			m[fx.Coat] = strings.Replace(m[fx.Coat], "羊毛背心", "替换后的背心", 1)
+		})
+	}
+
+	t.Run("staged", func(t *testing.T) {
+		cfg, cfgPath := stage(t)
+		original, err := os.ReadFile(cfg.PVFPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		replace(t, cfg)
+		h := startWith(t, cfg, cfgPath)
+		h.wants("暂存区的修改属于另一份 PVF", "新建会话并打开")
+		h.shot("replaced")
+		h.click("取消")
+		h.wants("未打开 PVF", "重新打开它可以新建会话")
+		if kept, _ := filepath.Glob(cfg.SessionDir + "-old-*"); len(kept) != 0 {
+			t.Fatalf("cancel moved the session: %v", kept)
+		}
+
+		h.dialogs.open = cfg.PVFPath
+		h.click("打开 PVF")
+		h.click("新建会话并打开")
+		h.wants("替换后的背心", "旧的暂存内容已保留")
+		h.lacks("重新打开它可以新建会话")
+		if n := h.p.Info().StagedFiles; n != 0 {
+			t.Errorf("%d files are staged in the new session", n)
+		}
+
+		kept, _ := filepath.Glob(cfg.SessionDir + "-old-*")
+		if len(kept) != 1 {
+			t.Fatalf("kept sessions: %v", kept)
+		}
+		old := filepath.Join(t.TempDir(), "Script.pvf")
+		if err := os.WriteFile(old, original, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		p := presenter.New(app.New(app.Config{}, filepath.Join(t.TempDir(), "c.json")))
+		defer p.Close()
+		if err := p.OpenPVFWith(old, "", kept[0], cfg.Encoding); err != nil {
+			t.Fatal(err)
+		}
+		if it, err := p.LoadItem(fx.Coat); err != nil || it.Tooltip.Name != "丝绸背心" {
+			t.Errorf("kept session: %v, %v", it, err)
+		}
+	})
+
+	t.Run("nothing staged", func(t *testing.T) {
+		cfg, cfgPath := stage(t)
+		p := presenter.New(app.New(cfg, cfgPath))
+		if err := errors.Join(p.OpenPVF(cfg.PVFPath), p.RollbackAll(), p.Close()); err != nil {
+			t.Fatal(err)
+		}
+		replace(t, cfg)
+		h := startWith(t, cfg, cfgPath)
+		h.wants("替换后的背心")
+		h.lacks("暂存区的修改属于另一份 PVF")
+	})
+}
+
 func TestResolve(t *testing.T) {
 	cfg := app.Config{PVFPath: "/a.pvf", SessionDir: "/s", Encoding: pvf.EncodingTW, KBDir: "/kb"}
 	if st := Resolve(cfg, Flags{}); st.Session != "/s" || st.Encoding != pvf.EncodingTW || st.KB != "/kb" {

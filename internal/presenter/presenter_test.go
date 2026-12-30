@@ -857,3 +857,32 @@ func TestCreaturePreview(t *testing.T) {
 		t.Errorf("legacy creature skills = %+v", legacy)
 	}
 }
+
+func TestOpenInNewSessionMovesBackOnFailure(t *testing.T) {
+	cfg, cfgPath := presentertest.Config(t, false)
+	p := New(app.New(cfg, cfgPath))
+	t.Cleanup(func() { _ = p.Close() })
+	must(t, os.MkdirAll(cfg.SessionDir, 0o755))
+	marker := filepath.Join(cfg.SessionDir, "marker")
+	must(t, os.WriteFile(marker, nil, 0o644))
+
+	bad := errors.New("cannot open")
+	if kept, err := p.OpenInNewSession(cfg.SessionDir, func() error { return bad }); kept != "" || !errors.Is(err, bad) {
+		t.Fatalf("kept %q, err %v", kept, err)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Errorf("the session was not moved back: %v", err)
+	}
+
+	// A PVF without its reference is open, so the old session stays aside.
+	kept, err := p.OpenInNewSession(cfg.SessionDir, func() error {
+		return p.OpenPVFWith(cfg.PVFPath, cfg.PVFPath+"x", cfg.SessionDir, cfg.Encoding)
+	})
+	var re *RefError
+	if !errors.As(err, &re) || !p.HasPVF() {
+		t.Fatalf("err %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(kept, "marker")); err != nil {
+		t.Error(err)
+	}
+}
