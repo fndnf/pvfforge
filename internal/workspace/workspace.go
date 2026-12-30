@@ -54,6 +54,19 @@ func (e *EncodingMismatchError) Error() string {
 
 func (e *EncodingMismatchError) Unwrap() error { return ErrBaseMismatch }
 
+// BaseMismatchError reports staged changes that were made on a PVF with other content.
+type BaseMismatchError struct {
+	Dir, StagedOn, Opened string
+	Files                 int
+}
+
+func (e *BaseMismatchError) Error() string {
+	return fmt.Sprintf("%v: %q holds %d changed file(s) staged against %q, whose content differs from %q; open the PVF they were staged on, or use another session directory",
+		ErrBaseMismatch, e.Dir, e.Files, e.StagedOn, e.Opened)
+}
+
+func (e *BaseMismatchError) Unwrap() error { return ErrBaseMismatch }
+
 type Workspace struct {
 	dir string
 

@@ -293,6 +293,48 @@ func TestSessionFollowsEncodingOnlyWhenClean(t *testing.T) {
 	}
 }
 
+func TestSessionFollowsReplacedBaseOnlyWhenClean(t *testing.T) {
+	base := baseFixture().build(t, "Script.pvf")
+	changed := baseFixture()
+	changed.texts[axePath] = strings.Replace(axeText, "[fighter]", "[swordman]", 1)
+	replaced := changed.build(t, "Script.pvf")
+	dir := filepath.Join(t.TempDir(), "s1")
+	w := openWS(t, dir, base, nil)
+	must(t, w.StageScriptText(swordPath, strings.Replace(swordText, "[name]", "[name]\r\n`新增文字`\r\n[name]", 1), ""))
+
+	var mismatch *BaseMismatchError
+	if _, err := Open(dir, replaced, Options{}); !errors.As(err, &mismatch) || !errors.Is(err, ErrBaseMismatch) ||
+		mismatch.Dir != dir || mismatch.StagedOn != base.FilePath() || mismatch.Opened != replaced.FilePath() || mismatch.Files != 1 {
+		t.Fatalf("staged changes on other content: %v", err)
+	}
+
+	must(t, w.RollbackAll())
+	moved := openWS(t, dir, replaced, nil)
+	if s := moved.Status(); !s.Clean || s.StringsAdded != 0 || len(moved.History()) != 0 {
+		t.Errorf("moved session = %+v, history %+v", s, moved.History())
+	}
+	must(t, moved.StageScriptText("sqr/a.nut", "local y = 2;\r\n", ""))
+	wantStatus(t, openWS(t, dir, replaced, nil), "modified:sqr/a.nut")
+	wantErr(t, w.StageScriptText("sqr/a.nut", "local y = 3;\r\n", ""), "modified by another process")
+}
+
+func TestSetAside(t *testing.T) {
+	base := baseFixture().build(t, "Script.pvf")
+	dir := filepath.Join(t.TempDir(), "s1")
+	seen := map[string]bool{dir: true}
+	for range 3 {
+		must(t, openWS(t, dir, base, nil).StageScriptText("sqr/a.nut", "local y = 2;\r\n", ""))
+		kept, err := SetAside(dir)
+		must(t, err)
+		if seen[kept] {
+			t.Fatalf("%q was used twice", kept)
+		}
+		seen[kept] = true
+		wantStatus(t, openWS(t, dir, base, nil), "")
+		wantStatus(t, openWS(t, kept, base, nil), "modified:sqr/a.nut")
+	}
+}
+
 func TestOpenRejectsForeignOrDamagedSession(t *testing.T) {
 	base := baseFixture().build(t, "Script.pvf")
 	dir := filepath.Join(t.TempDir(), "s1")

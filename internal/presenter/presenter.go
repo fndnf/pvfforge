@@ -174,6 +174,23 @@ func (p *Presenter) OpenPVFWith(pvfPath, refPath, sessionDir string, enc pvf.Enc
 	return refErr
 }
 
+// OpenInNewSession runs open after moving the session in dir aside, and returns where the old session
+// is kept. If the PVF does not open, the old session is moved back.
+func (p *Presenter) OpenInNewSession(dir string, open func() error) (kept string, err error) {
+	if kept, err = workspace.SetAside(dir); err != nil {
+		return "", err
+	}
+	err = open()
+	var refErr *RefError
+	if err == nil || errors.As(err, &refErr) {
+		return kept, err
+	}
+	if back := os.Rename(kept, dir); back != nil {
+		return kept, errors.Join(err, back)
+	}
+	return "", err
+}
+
 type RefError struct {
 	Path string
 	Err  error
