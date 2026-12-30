@@ -50,6 +50,7 @@
   - 未修改条目采用原始字节直通（Raw Passthrough）重打包，42 万级文件全包无损重打包仅需秒级。
 - **安全暂存工作流（`internal/workspace`）**
   - **原 PVF 全程只读**，所有人工与 AI Agent 修改均写入隔离暂存区（NTFS 兼容哈希 + Manifest）。
+  - 暂存内容每次修改后立即落盘，重新打开同一份 PVF 会自动恢复。默认位置：macOS `~/Library/Application Support/pvfforge`、Windows `%LocalAppData%\pvfforge`、Linux `~/.local/share/pvfforge`；旧版本放在系统缓存目录中的会话会在打开对应 PVF 时自动移过来。
   - 支持统一/分栏 Diff、前后卡片对比、保存期语法/结构/引用/编码多维校验门禁、按文件/按事务/全量回滚与安全另存重打包。
 - **全场景检索与可视化编辑（`internal/domain`、`internal/index`、`internal/gui`）**
   - **简繁互通检索**：支持按 ID、简繁体名称、业务类别、等级、品级、脚本标签组合查询与二进制 token 级高速引用反查。

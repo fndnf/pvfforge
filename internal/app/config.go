@@ -1,8 +1,6 @@
 package app
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -10,7 +8,6 @@ import (
 
 	"pvfforge/internal/pvf"
 	"pvfforge/internal/pvfpkg"
-	"pvfforge/internal/workspace"
 )
 
 const DefaultMCPPort = 27810
@@ -140,21 +137,6 @@ func ParseAllowedOrigins(raw string) []string {
 		out = append(out, p)
 	}
 	return out
-}
-
-func DefaultSessionDir(pvfPath string) (string, error) {
-	abs, err := filepath.Abs(pvfPath)
-	if err != nil {
-		abs = pvfPath
-	}
-	sum := sha256.Sum256([]byte(strings.ToLower(abs)))
-	id := hex.EncodeToString(sum[:8])
-
-	baseDir, err := os.UserCacheDir()
-	if err != nil || baseDir == "" {
-		baseDir = filepath.Dir(abs)
-	}
-	return workspace.SessionDir(filepath.Join(baseDir, "pvfforge"), id)
 }
 
 func DefaultStoreCacheDir() string {

@@ -617,7 +617,7 @@ func TestSwitchPVFGuardsDrafts(t *testing.T) {
 	h.wants("有未应用的修改")
 	h.click("取消")
 	h.wants("羊毛背心")
-	t.Setenv("HOME", t.TempDir())
+	fx.Home(t)
 	h.click("打开 PVF")
 	h.click("丢弃并继续")
 	h.wants("另一件背心")
