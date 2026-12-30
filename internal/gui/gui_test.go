@@ -203,6 +203,12 @@ func TestOpenFailure(t *testing.T) {
 	h.lacks("missing.pvf")
 }
 
+func TestNkpiIsShownAsReadOnly(t *testing.T) {
+	h := startWith(t, app.Config{PVFPath: "../pvf/testdata/nkpi.bin", SessionDir: t.TempDir()}, filepath.Join(t.TempDir(), "config.json"))
+	h.wants("只读", "utf8")
+	h.shot("nkpi")
+}
+
 func TestBrowseAndIcon(t *testing.T) {
 	h := start(t, true)
 	h.wants("装备", "道具/礼盒", "技能", "怪物", "NPC", "商店", "任务", "副本", "地图", "宠物", "20001", "2 项")

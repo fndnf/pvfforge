@@ -143,6 +143,9 @@ func quoteShort(s string) string {
 func (tx *txn) commit(kind, note, reverts string) (*Operation, error) {
 	w := tx.w
 	base := w.Archive()
+	if base.ReadOnly() {
+		return nil, pvf.ErrReadOnly
+	}
 	now := time.Now().UTC()
 	op := &Operation{Seq: w.seq + 1, ID: opID(w.seq + 1), Kind: kind, Note: note, Time: now, Reverts: reverts}
 	files := maps.Clone(w.files)

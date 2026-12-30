@@ -37,6 +37,9 @@ type RepackResult struct {
 func (w *Workspace) Repack(destPath string, opts RepackOptions) (*RepackResult, error) {
 	w.opMu.Lock()
 	defer w.opMu.Unlock()
+	if w.base.ReadOnly() {
+		return nil, pvf.ErrReadOnly
+	}
 
 	dest, isBase, exists, err := w.checkDest(destPath, opts)
 	if err != nil {

@@ -55,6 +55,9 @@ func (a *App) statusStrip() {
 			})
 		})
 		a.pill("编码", func() (string, bool) { in := a.info.Get(); return string(in.Encoding), in.FileCount > 0 }, nil)
+		ui.Show(func() bool { return a.info.Get().ReadOnly }, func() {
+			tag("只读", s.Hex("#E9B04A")).Tooltip("NKPI 格式的 PVF 目前只能查看，还不能修改或保存")
+		})
 		a.pill("文件", func() (string, bool) { n := a.info.Get().FileCount; return thousands(n), n > 0 }, nil)
 		a.pill("已暂存", func() (string, bool) { n := a.info.Get().StagedFiles; return thousands(n), n > 0 },
 			func() { a.page.Set(pageChanges) })

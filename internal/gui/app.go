@@ -282,6 +282,9 @@ func (a *App) openPVF(path string, open func() error, save bool) {
 				}
 				return
 			}
+			if info.ReadOnly {
+				a.c.Toast("这是 NKPI 格式的 PVF，目前只能查看，还不能修改或保存")
+			}
 			a.resetBrowse()
 			a.resetPVFPages()
 			a.changes.reset()

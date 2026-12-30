@@ -46,6 +46,9 @@ func printInfo(w io.Writer, i *ops.InfoResult) {
 	if i.FileCount > 0 {
 		field(w, "PVF", "%s", i.PVFPath)
 		field(w, "Encoding", "%s", i.Encoding)
+		if i.ReadOnly {
+			field(w, "Access", "read-only (NKPI format)")
+		}
 		field(w, "Files", "%d", i.FileCount)
 		field(w, "Strings", "%d (%d .str files)", i.StringCount, i.StrViewFiles)
 		field(w, "Reference", "%s", i.RefPVFPath)

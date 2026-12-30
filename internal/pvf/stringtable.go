@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -15,9 +17,13 @@ type StringEntry struct {
 }
 
 type StringTable struct {
+	// The strings of the archive. They never change, so clones share them and reading needs no lock.
+	base       []StringEntry
+	baseByText map[string]int
+
 	mu       sync.RWMutex
 	encoding Encoding
-	entries  []StringEntry
+	entries  []StringEntry // strings added later, numbered from len(base)
 	byText   map[string]int
 	dirty    bool
 }
@@ -70,20 +76,20 @@ func splitStringTable(raw []byte) ([][]byte, error) {
 }
 
 func decodeStringTable(rawSlices [][]byte, enc Encoding) *StringTable {
-	st := &StringTable{
-		encoding: enc,
-		entries:  make([]StringEntry, len(rawSlices)),
-		byText:   make(map[string]int, len(rawSlices)),
-	}
+	entries := make([]StringEntry, len(rawSlices))
 	for i, b := range rawSlices {
 		txt, _ := DecodeText(b, enc)
-		st.entries[i] = StringEntry{
-			Index:    i,
-			RawBytes: b,
-			Text:     txt,
-		}
-		if _, exists := st.byText[txt]; !exists {
-			st.byText[txt] = i
+		entries[i] = StringEntry{Index: i, RawBytes: b, Text: txt}
+	}
+	return newBaseStringTable(entries, enc)
+}
+
+func newBaseStringTable(entries []StringEntry, enc Encoding) *StringTable {
+	st := NewStringTable(enc)
+	st.base, st.baseByText = entries, make(map[string]int, len(entries))
+	for i := range entries {
+		if _, exists := st.baseByText[entries[i].Text]; !exists {
+			st.baseByText[entries[i].Text] = i
 		}
 	}
 	return st
@@ -98,7 +104,7 @@ func (st *StringTable) Encoding() Encoding {
 func (st *StringTable) Count() int {
 	st.mu.RLock()
 	defer st.mu.RUnlock()
-	return len(st.entries)
+	return len(st.base) + len(st.entries)
 }
 
 func (st *StringTable) Dirty() bool {
@@ -108,8 +114,12 @@ func (st *StringTable) Dirty() bool {
 }
 
 func (st *StringTable) Get(idx int) (string, bool) {
+	if idx >= 0 && idx < len(st.base) {
+		return st.base[idx].Text, true
+	}
 	st.mu.RLock()
 	defer st.mu.RUnlock()
+	idx -= len(st.base)
 	if idx < 0 || idx >= len(st.entries) {
 		return "", false
 	}
@@ -119,23 +129,31 @@ func (st *StringTable) Get(idx int) (string, bool) {
 func (st *StringTable) Lookup(text string) int {
 	st.mu.RLock()
 	defer st.mu.RUnlock()
-	if idx, ok := st.byText[text]; ok {
+	if idx, ok := st.find(text); ok {
 		return idx
 	}
 	return -1
 }
 
+func (st *StringTable) find(text string) (int, bool) {
+	if idx, ok := st.baseByText[text]; ok {
+		return idx, true
+	}
+	idx, ok := st.byText[text]
+	return idx, ok
+}
+
 func (st *StringTable) Intern(text string) (int, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if idx, ok := st.byText[text]; ok {
+	if idx, ok := st.find(text); ok {
 		return idx, nil
 	}
 	raw, err := EncodeTextStrict(text, st.encoding)
 	if err != nil {
 		return -1, err
 	}
-	idx := len(st.entries)
+	idx := len(st.base) + len(st.entries)
 	st.entries = append(st.entries, StringEntry{
 		Index:    idx,
 		RawBytes: raw,
@@ -146,54 +164,45 @@ func (st *StringTable) Intern(text string) (int, error) {
 	return idx, nil
 }
 
+// Clone returns an independent table that shares the strings of the archive.
 func (st *StringTable) Clone() *StringTable {
 	st.mu.RLock()
 	defer st.mu.RUnlock()
-	cp := &StringTable{
-		encoding: st.encoding,
-		entries:  make([]StringEntry, len(st.entries)),
-		byText:   make(map[string]int, len(st.byText)),
-		dirty:    st.dirty,
+	return &StringTable{
+		base:       st.base,
+		baseByText: st.baseByText,
+		encoding:   st.encoding,
+		entries:    slices.Clone(st.entries),
+		byText:     maps.Clone(st.byText),
+		dirty:      st.dirty,
 	}
-	for i, e := range st.entries {
-		b := make([]byte, len(e.RawBytes))
-		copy(b, e.RawBytes)
-		cp.entries[i] = StringEntry{
-			Index:    e.Index,
-			RawBytes: b,
-			Text:     e.Text,
-		}
-	}
-	for k, v := range st.byText {
-		cp.byText[k] = v
-	}
-	return cp
 }
 
 func (st *StringTable) Encode() []byte {
 	st.mu.RLock()
 	defer st.mu.RUnlock()
 
-	count := len(st.entries)
+	entries := slices.Concat(st.base, st.entries)
+	count := len(entries)
 	dataStart := count*4 + 4
 	totalData := 0
-	for i := range st.entries {
-		totalData += len(st.entries[i].RawBytes)
+	for i := range entries {
+		totalData += len(entries[i].RawBytes)
 	}
 
 	out := make([]byte, 4+(count+1)*4+totalData)
 	binary.LittleEndian.PutUint32(out[0:4], uint32(count))
 
 	cursor := 0
-	for i := range st.entries {
+	for i := range entries {
 		binary.LittleEndian.PutUint32(out[4+i*4:8+i*4], uint32(dataStart+cursor))
-		cursor += len(st.entries[i].RawBytes)
+		cursor += len(entries[i].RawBytes)
 	}
 	binary.LittleEndian.PutUint32(out[4+count*4:8+count*4], uint32(dataStart+cursor))
 
 	writePos := 4 + (count+1)*4
-	for i := range st.entries {
-		n := copy(out[writePos:], st.entries[i].RawBytes)
+	for i := range entries {
+		n := copy(out[writePos:], entries[i].RawBytes)
 		writePos += n
 	}
 	return out
