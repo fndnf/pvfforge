@@ -291,6 +291,7 @@ func TestEditRoundTrip(t *testing.T) {
 }
 
 func TestEditRefusals(t *testing.T) {
+	presentertest.Home(t)
 	cfg, cfgPath := presentertest.Config(t, false)
 	dir := filepath.Dir(cfg.PVFPath)
 	path := presentertest.WritePVF(t, dir, "odd.pvf", func(s map[string]string) {
@@ -303,7 +304,6 @@ func TestEditRefusals(t *testing.T) {
 	if got := p.Config().SessionDir; got == cfg.SessionDir {
 		t.Errorf("session directory %q of another PVF was reused", got)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(p.Config().SessionDir) })
 	v := load(t, p, presentertest.Coat)
 	for _, key := range []string{"[name]", "[HP MAX]"} {
 		if _, err := p.ApplyTooltipFieldEdit(v.Path, field(t, v, key), "5", ""); !errors.Is(err, ErrNotEditable) {

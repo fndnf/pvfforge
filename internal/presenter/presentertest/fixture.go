@@ -185,6 +185,19 @@ func WriteKB(t testing.TB, dir string) string {
 	return dir
 }
 
+// Home gives the test user directories of its own, so that default sessions do not reach the real ones.
+func Home(t testing.TB) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("LocalAppData", filepath.Join(home, "local"))
+	t.Setenv("AppData", filepath.Join(home, "roaming"))
+	t.Setenv("XDG_CACHE_HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("XDG_DATA_HOME", "")
+	return home
+}
+
 func Config(t testing.TB, all bool) (cfg app.Config, cfgPath string) {
 	t.Helper()
 	dir := t.TempDir()

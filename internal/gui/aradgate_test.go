@@ -170,7 +170,7 @@ func TestAradGatePull(t *testing.T) {
 	h.click("选择保存位置并下载")
 	h.wants("SHA-256 校验一致", "pulled.pvf")
 	h.shot("arad-pulled")
-	t.Setenv("HOME", t.TempDir())
+	fx.Home(t)
 	h.click("在 PvfForge 中打开")
 	h.click("浏览与编辑")
 	h.wants("线上背心")
