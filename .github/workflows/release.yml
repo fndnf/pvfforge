@@ -38,6 +38,18 @@ jobs:
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
+      - name: Read changelog
+        id: changelog
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          NOTES="$(./scripts/changelog.sh "$TAG")"
+          {
+            echo "notes<<CHANGELOG_END"
+            echo "$NOTES"
+            echo "CHANGELOG_END"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Generate KB, vet and test
         env:
           CGO_ENABLED: "0"
@@ -63,6 +75,8 @@ jobs:
             ## PvfForge ${{ steps.version.outputs.tag }}
 
             开源、跨平台、纯 Go 原生 UI（MyGo）打造的 DNF `Script.pvf` 编辑器，内置 AI Agent MCP 服务与技术知识库。
+
+            ${{ steps.changelog.outputs.notes }}
 
             ### 下载说明
             - **macOS (Apple Silicon / M 系列)**：`PvfForge-${{ steps.version.outputs.tag }}-darwin-arm64.zip`（含 `PvfForge.app` 双击即开 + `pvfforge` CLI 软链）
