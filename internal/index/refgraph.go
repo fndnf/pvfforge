@@ -3,6 +3,7 @@ package index
 import (
 	"path"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -199,7 +200,7 @@ func (idx *Index) buildRefGraph() *RefGraph {
 	if workers < 2 {
 		workers = 2
 	}
-	jobs := make(chan string, 256)
+	jobs := make(chan []string, workers)
 	results := make(chan fileResult, 256)
 	var wg sync.WaitGroup
 
@@ -207,26 +208,28 @@ func (idx *Index) buildRefGraph() *RefGraph {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for p := range jobs {
-				raw, err := idx.provider.ReadFile(p)
-				if err != nil || !pvf.IsBinaryScript(raw) {
-					continue
-				}
-				tokens, err := pvf.DecodeTokens(raw)
-				if err != nil || len(tokens) == 0 {
-					continue
-				}
-				edges, unres := idx.extractTypedEdges(p, tokens, st, resolveCode)
-				if len(edges) > 0 || len(unres) > 0 {
-					results <- fileResult{source: p, edges: edges, unresolved: unres}
+			for batch := range jobs {
+				for _, p := range batch {
+					raw, err := idx.provider.ReadFile(p)
+					if err != nil || !pvf.IsBinaryScript(raw) {
+						continue
+					}
+					tokens, err := pvf.DecodeTokens(raw)
+					if err != nil || len(tokens) == 0 {
+						continue
+					}
+					edges, unres := idx.extractTypedEdges(p, tokens, st, resolveCode)
+					if len(edges) > 0 || len(unres) > 0 {
+						results <- fileResult{source: p, edges: edges, unresolved: unres}
+					}
 				}
 			}
 		}()
 	}
 
 	go func() {
-		for _, p := range candidates {
-			jobs <- p
+		for batch := range slices.Chunk(candidates, 256) {
+			jobs <- batch
 		}
 		close(jobs)
 		wg.Wait()

@@ -9,6 +9,7 @@ import (
 	"pvfforge/internal/domain"
 	"pvfforge/internal/index"
 	"pvfforge/internal/mcp/ops"
+	"pvfforge/internal/pvf"
 	"pvfforge/internal/workspace"
 )
 
@@ -46,6 +47,9 @@ func printInfo(w io.Writer, i *ops.InfoResult) {
 	if i.FileCount > 0 {
 		field(w, "PVF", "%s", i.PVFPath)
 		field(w, "Encoding", "%s", i.Encoding)
+		if i.Format == pvf.FormatNewNkpi {
+			field(w, "Format", "NKPI (experimental: edit and add scripts, save as a new file only)")
+		}
 		field(w, "Files", "%d", i.FileCount)
 		field(w, "Strings", "%d (%d .str files)", i.StringCount, i.StrViewFiles)
 		field(w, "Reference", "%s", i.RefPVFPath)

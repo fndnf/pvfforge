@@ -102,6 +102,9 @@ func (tx *txn) intern(s string) (uint32, error) {
 	if strings.ContainsRune(s, unicode.ReplacementChar) {
 		return 0, fmt.Errorf("%s contains U+FFFD, the mark of text that was decoded with the wrong encoding", quoteShort(s))
 	}
+	if strings.ContainsRune(s, 0) {
+		return 0, fmt.Errorf("%s contains a NUL character", quoteShort(s))
+	}
 	if i := tx.st.Lookup(s); i >= 0 {
 		return uint32(i), nil
 	}
@@ -161,6 +164,11 @@ func (tx *txn) commit(kind, note, reverts string) (*Operation, error) {
 		}
 		if sameState(before, after) {
 			continue
+		}
+		if f := tx.files[p]; after != nil && !f.restore {
+			if err := base.CheckOverride(pvf.FileOverride{Path: p, Data: f.data, Deleted: f.deleted}); err != nil {
+				return nil, err
+			}
 		}
 		op.Changes = append(op.Changes, Change{Path: p, Before: before, After: after})
 		if after == nil {

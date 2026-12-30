@@ -188,7 +188,7 @@ func (w *Workspace) Has(path string) bool {
 	if f, ok := w.files[norm]; ok {
 		return f.Action != ActionDelete
 	}
-	return w.base.Has(norm) || (norm == stringTablePath && w.stringsAdded() > 0)
+	return w.base.Has(norm) || (norm == stringTablePath && w.stringFileAdded())
 }
 
 func (w *Workspace) ReadFile(path string) ([]byte, error) {
@@ -198,7 +198,7 @@ func (w *Workspace) ReadFile(path string) ([]byte, error) {
 	if f, ok := w.files[norm]; ok {
 		return w.readStaged(f)
 	}
-	if norm == stringTablePath && w.stringsAdded() > 0 {
+	if norm == stringTablePath && w.stringFileAdded() {
 		return w.st.Encode(), nil
 	}
 	return w.base.ReadFile(norm)
@@ -213,6 +213,13 @@ func (w *Workspace) readStaged(f *StagedFile) ([]byte, error) {
 
 func (w *Workspace) stringsAdded() int { return w.st.Count() - w.baseInfo.StringCount }
 
+// isNkpi reports whether the PVF uses the newer container, which differs from the legacy one in what it
+// can store: it has no stringtable.bin, and its animations are always token scripts.
+func (w *Workspace) isNkpi() bool { return w.base.Format() == pvf.FormatNewNkpi }
+
+// stringFileAdded reports whether the staged strings have to be written to stringtable.bin.
+func (w *Workspace) stringFileAdded() bool { return w.stringsAdded() > 0 && !w.isNkpi() }
+
 func (w *Workspace) FileCount() int {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
@@ -225,7 +232,7 @@ func (w *Workspace) FileCount() int {
 			n--
 		}
 	}
-	if w.stringsAdded() > 0 && !w.base.Has(stringTablePath) {
+	if w.stringFileAdded() && !w.base.Has(stringTablePath) {
 		n++
 	}
 	return n
@@ -246,7 +253,7 @@ func (w *Workspace) Entries() []*pvf.Entry {
 func (w *Workspace) buildEntries() []*pvf.Entry {
 	baseEntries := w.base.Entries()
 	out := make([]*pvf.Entry, 0, len(baseEntries)+len(w.files))
-	addStrings := w.stringsAdded() > 0
+	addStrings := w.stringFileAdded()
 	for _, e := range baseEntries {
 		if f, ok := w.files[e.Path]; ok {
 			if f.Action != ActionDelete {

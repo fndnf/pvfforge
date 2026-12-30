@@ -23,6 +23,8 @@ const (
 	FormatNewNkpi ContainerFormat = "new_nkpi"
 )
 
+var errArchiveClosed = errors.New("pvf archive is closed")
+
 type Entry struct {
 	Path       string
 	NameBytes  []byte
@@ -30,6 +32,8 @@ type Entry struct {
 	DataLen    int
 	Checksum   uint32
 	DataOffset int64
+
+	nkpi nkpiFile
 }
 
 func (e *Entry) BlockLen() int {
@@ -52,6 +56,7 @@ type Archive struct {
 	encoding    Encoding
 	stringTable *StringTable
 	stringView  *StringView
+	nkpi        *nkpiArchive // set if format is FormatNewNkpi
 
 	mu   sync.RWMutex
 	file *os.File
@@ -77,9 +82,17 @@ func Open(path string, opts OpenOptions) (*Archive, error) {
 		return nil, fmt.Errorf("pvf file too small (%d bytes)", fi.Size())
 	}
 
-	if isNewNkpiHeader(f) {
+	switch magic := readMagic(f); {
+	case bytes.Equal(magic, nkpiMagic):
+		a, err := openNkpi(path, f, fi.Size())
+		if err != nil {
+			_ = f.Close()
+			return nil, fmt.Errorf("open NKPI pvf %q: %w", path, err)
+		}
+		return a, nil
+	case bytes.Equal(magic, oldNkpiMagic):
 		_ = f.Close()
-		return nil, fmt.Errorf("open pvf %q: %w", path, ErrNewNkpi)
+		return nil, fmt.Errorf("open pvf %q: %w", path, ErrOldNkpi)
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		_ = f.Close()
@@ -330,6 +343,15 @@ func (a *Archive) Encoding() Encoding        { return a.encoding }
 func (a *Archive) StringTable() *StringTable { return a.stringTable }
 func (a *Archive) StringView() *StringView   { return a.stringView }
 
+// Identity returns bytes that tell archives apart even if their files are equal. Staged changes refer to
+// strings by their index, which for NKPI archives depends on more than the content of the files.
+func (a *Archive) Identity() []byte {
+	if a.nkpi != nil {
+		return a.nkpi.digest[:]
+	}
+	return a.GUID()
+}
+
 func (a *Archive) Entry(path string) (*Entry, bool) {
 	e, ok := a.entries[NormalizePath(path)]
 	return e, ok
@@ -355,6 +377,9 @@ func (a *Archive) ReadFile(path string) ([]byte, error) {
 }
 
 func (a *Archive) ReadEntry(e *Entry) ([]byte, error) {
+	if a.nkpi != nil {
+		return a.readNkpiEntry(e)
+	}
 	if e.DataLen <= 0 {
 		return nil, nil
 	}
@@ -365,7 +390,7 @@ func (a *Archive) ReadEntry(e *Entry) ([]byte, error) {
 	f := a.file
 	if f == nil {
 		a.mu.RUnlock()
-		return nil, errors.New("pvf archive is closed")
+		return nil, errArchiveClosed
 	}
 	n, err := f.ReadAt(encBuf, e.DataOffset)
 	a.mu.RUnlock()
@@ -390,7 +415,7 @@ func (a *Archive) ReadEntryRawEncrypted(e *Entry) ([]byte, error) {
 	f := a.file
 	if f == nil {
 		a.mu.RUnlock()
-		return nil, errors.New("pvf archive is closed")
+		return nil, errArchiveClosed
 	}
 	n, err := f.ReadAt(encBuf, e.DataOffset)
 	a.mu.RUnlock()
@@ -430,6 +455,17 @@ func (a *Archive) Repack(destPath string, opts RepackOptions) error {
 
 	if _, err := os.Stat(absDest); err == nil && !opts.AllowOverwrite {
 		return fmt.Errorf("destination %q already exists (pass AllowOverwrite=true or choose a new output path)", absDest)
+	}
+
+	if a.nkpi != nil {
+		if sameFile {
+			return nkpiLimit("只能另存为新文件，不能覆盖原 PVF")
+		}
+		write, err := a.repackNkpi(opts)
+		if err != nil {
+			return err
+		}
+		return a.writeDest(absDest, false, opts, write)
 	}
 
 	overrideMap := make(map[string]FileOverride, len(opts.Overrides))
@@ -546,6 +582,57 @@ func (a *Archive) Repack(destPath string, opts RepackOptions) error {
 	treeChecksum := CreateBuffKey(treeBuf, alignedTreeSize, uint32(len(items)))
 	encTree := EncryptBlock(treeBuf, treeChecksum)
 
+	return a.writeDest(absDest, sameFile, opts, func(bw *bufio.Writer) error {
+		if err := binary.Write(bw, binary.LittleEndian, int32(len(a.guid))); err != nil {
+			return err
+		}
+		if _, err := bw.Write(a.guid); err != nil {
+			return err
+		}
+		if err := binary.Write(bw, binary.LittleEndian, a.fileVersion); err != nil {
+			return err
+		}
+		if err := binary.Write(bw, binary.LittleEndian, int32(alignedTreeSize)); err != nil {
+			return err
+		}
+		if err := binary.Write(bw, binary.LittleEndian, treeChecksum); err != nil {
+			return err
+		}
+		if err := binary.Write(bw, binary.LittleEndian, int32(len(items))); err != nil {
+			return err
+		}
+		if _, err := bw.Write(encTree); err != nil {
+			return err
+		}
+
+		for i := range items {
+			it := &items[i]
+			if it.blockLen == 0 {
+				continue
+			}
+			if it.srcEntry != nil {
+				rawEnc, err := a.ReadEntryRawEncrypted(it.srcEntry)
+				if err != nil {
+					return err
+				}
+				if _, err := bw.Write(rawEnc); err != nil {
+					return err
+				}
+			} else {
+				encBlock := EncryptBlock(it.plainData, it.checksum)
+				if _, err := bw.Write(encBlock); err != nil {
+					return err
+				}
+			}
+		}
+
+		_, err := bw.Write(FooterSignature)
+		return err
+	})
+}
+
+// writeDest writes the archive next to its destination and moves it there once it is complete.
+func (a *Archive) writeDest(absDest string, sameFile bool, opts RepackOptions, write func(*bufio.Writer) error) error {
 	destDir := filepath.Dir(absDest)
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return fmt.Errorf("create output directory: %w", err)
@@ -564,50 +651,7 @@ func (a *Archive) Repack(destPath string, opts RepackOptions) error {
 	}()
 
 	bw := bufio.NewWriterSize(tmpFile, 1<<20)
-	if err := binary.Write(bw, binary.LittleEndian, int32(len(a.guid))); err != nil {
-		return err
-	}
-	if _, err := bw.Write(a.guid); err != nil {
-		return err
-	}
-	if err := binary.Write(bw, binary.LittleEndian, a.fileVersion); err != nil {
-		return err
-	}
-	if err := binary.Write(bw, binary.LittleEndian, int32(alignedTreeSize)); err != nil {
-		return err
-	}
-	if err := binary.Write(bw, binary.LittleEndian, treeChecksum); err != nil {
-		return err
-	}
-	if err := binary.Write(bw, binary.LittleEndian, int32(len(items))); err != nil {
-		return err
-	}
-	if _, err := bw.Write(encTree); err != nil {
-		return err
-	}
-
-	for i := range items {
-		it := &items[i]
-		if it.blockLen == 0 {
-			continue
-		}
-		if it.srcEntry != nil {
-			rawEnc, err := a.ReadEntryRawEncrypted(it.srcEntry)
-			if err != nil {
-				return err
-			}
-			if _, err := bw.Write(rawEnc); err != nil {
-				return err
-			}
-		} else {
-			encBlock := EncryptBlock(it.plainData, it.checksum)
-			if _, err := bw.Write(encBlock); err != nil {
-				return err
-			}
-		}
-	}
-
-	if _, err := bw.Write(FooterSignature); err != nil {
+	if err := write(bw); err != nil {
 		return err
 	}
 	if err := bw.Flush(); err != nil {
@@ -686,7 +730,7 @@ func checkFooter(f *os.File, size int64) bool {
 var (
 	// ErrEncryptedHeader means the file is a pvfUtility pack whose header was scrambled afterwards.
 	ErrEncryptedHeader = errors.New("PVF 文件头已被加密（常见于客户端自带的 Script.pvf），请改用未加密的 Script.pvf，例如服务端使用的那份")
-	ErrNewNkpi         = errors.New("这是新版 NKPI 格式的 PVF（DNF90 等新版客户端使用），PvfForge 目前只支持旧版 Script.pvf 格式")
+	ErrOldNkpi         = errors.New("这是使用旧密钥的 NKPI 格式 PVF，PvfForge 目前只支持 DNF90 等新版客户端使用的 NKPI 格式和旧版 Script.pvf")
 	ErrUnknownHeader   = errors.New("无法识别的 PVF 文件头：文件可能已加密、已损坏，或不是 Script.pvf，请改用未加密的 Script.pvf")
 )
 
@@ -697,25 +741,19 @@ func unreadableHeaderError(hasFooter bool) error {
 	return ErrUnknownHeader
 }
 
-// nkpiMagics are the first four bytes of an NKPI container. Its header is encrypted with a fixed key,
-// so "nkpi" always turns into the same bytes on disk.
-var nkpiMagics = [][]byte{
-	{0x22, 0x25, 0xe8, 0x33}, // current clients, e.g. DNF90
-	{0xa5, 0x2e, 0x97, 0xc3}, // earlier key
-	[]byte("nkpi"),           // decrypted header
-}
+// The header of an NKPI container is encrypted with a fixed key, so its signature always turns into the
+// same bytes on disk.
+var (
+	nkpiMagic    = []byte{0x22, 0x25, 0xe8, 0x33}
+	oldNkpiMagic = []byte{0xa5, 0x2e, 0x97, 0xc3}
+)
 
-func isNewNkpiHeader(f *os.File) bool {
-	var magic [4]byte
-	if _, err := f.ReadAt(magic[:], 0); err != nil {
-		return false
+func readMagic(f *os.File) []byte {
+	magic := make([]byte, 4)
+	if _, err := f.ReadAt(magic, 0); err != nil {
+		return nil
 	}
-	for _, m := range nkpiMagics {
-		if bytes.Equal(magic[:], m) {
-			return true
-		}
-	}
-	return false
+	return magic
 }
 
 func copyFile(src, dst string) error {

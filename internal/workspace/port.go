@@ -34,6 +34,9 @@ type PortResult struct {
 func (w *Workspace) PortFromRef(targetPath string, newCode *int32, dryRun bool) (*PortResult, error) {
 	w.opMu.Lock()
 	defer w.opMu.Unlock()
+	if w.isNkpi() {
+		return nil, fmt.Errorf("%w：不能从参考 PVF 移植", pvf.ErrNkpiLimit)
+	}
 	refIdx, err := w.refRegistryIndex()
 	if err != nil {
 		return nil, err

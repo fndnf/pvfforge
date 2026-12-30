@@ -42,6 +42,9 @@ func (w *Workspace) Repack(destPath string, opts RepackOptions) (*RepackResult, 
 	if err != nil {
 		return nil, err
 	}
+	if isBase && w.isNkpi() {
+		return nil, fmt.Errorf("%w：只能另存为新文件，不能覆盖原 PVF", pvf.ErrNkpiLimit)
+	}
 	res := &RepackResult{OutputPath: dest, Applied: len(w.files), Validation: w.validate()}
 	if !res.Validation.OK && !opts.Force {
 		return res, fmt.Errorf("%w: %d error(s), first: %s", ErrValidation, res.Validation.Errors, firstError(res.Validation))
@@ -158,7 +161,7 @@ func (w *Workspace) writeVerified(dest string, res *RepackResult) (tmp string, e
 	if len(w.files) > 0 && w.stringsAdded() > 0 {
 		st = w.st
 		res.StringsAdded = w.stringsAdded()
-		if !w.base.Has(stringTablePath) {
+		if w.stringFileAdded() && !w.base.Has(stringTablePath) {
 			want++
 		}
 	}
@@ -178,7 +181,8 @@ func (w *Workspace) writeVerified(dest string, res *RepackResult) (tmp string, e
 		}
 	}()
 
-	if err := w.base.Repack(tmp, pvf.RepackOptions{Overrides: overrides, StringTable: st, AllowOverwrite: true}); err != nil {
+	repack := pvf.RepackOptions{Overrides: overrides, StringTable: st, AllowOverwrite: true}
+	if err := w.base.Repack(tmp, repack); err != nil {
 		return "", fmt.Errorf("repack: %w", err)
 	}
 	out, err := pvf.Open(tmp, pvf.OpenOptions{Encoding: w.base.Encoding()})
@@ -188,6 +192,14 @@ func (w *Workspace) writeVerified(dest string, res *RepackResult) (tmp string, e
 	defer out.Close()
 	if out.FileCount() != want {
 		return "", fmt.Errorf("verify new archive: %d files, expected %d", out.FileCount(), want)
+	}
+	if w.isNkpi() {
+		if err := out.CheckRepacked(w.base, repack); err != nil {
+			return "", fmt.Errorf("verify new archive: %w", err)
+		}
+		// Only strings that a staged file still uses are stored.
+		res.StringsAdded = out.StringTable().Count() - w.base.StringTable().Count()
+		overrides, st = nil, nil
 	}
 	for _, ov := range overrides {
 		got, err := out.ReadFile(ov.Path)

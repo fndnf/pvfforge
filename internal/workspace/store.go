@@ -139,7 +139,7 @@ type stringAdditions struct {
 
 func describeBase(a *pvf.Archive) baseInfo {
 	h := sha256.New()
-	h.Write(a.GUID())
+	h.Write(a.Identity())
 	buf := make([]byte, 0, 256)
 	for _, e := range a.Entries() {
 		buf = append(buf[:0], e.Path...)

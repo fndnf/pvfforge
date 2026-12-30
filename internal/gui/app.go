@@ -282,6 +282,9 @@ func (a *App) openPVF(path string, open func() error, save bool) {
 				}
 				return
 			}
+			if info.Format == pvf.FormatNewNkpi {
+				a.c.Toast("这是 NKPI 格式的 PVF，修改功能还在试验阶段：可以修改和新增脚本，只能另存为新文件")
+			}
 			a.resetBrowse()
 			a.resetPVFPages()
 			a.changes.reset()

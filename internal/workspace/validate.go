@@ -95,7 +95,7 @@ func (w *Workspace) validate() ValidationReport {
 		w.report(&r, p, w.inspect(p, raw, baseline, false), w.inspect(p, baseline, nil, true))
 		if msg := w.aniFormatProblem(p, raw); msg != "" {
 			r.add(SeverityError, IssueANIFormat, p, "%s", msg)
-		} else if isANI(p) && pvf.IsBinaryScript(raw) {
+		} else if isANI(p) && pvf.IsBinaryScript(raw) && !w.isNkpi() {
 			r.add(SeverityWarning, IssuePreExisting, p, "the original PVF already stores this animation as a token script, so the format was kept; if the client crashes on it, delete the file and stage its text again to convert it")
 		}
 	}
