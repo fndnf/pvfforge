@@ -79,7 +79,7 @@ func Open(path string, opts OpenOptions) (*Archive, error) {
 
 	if isNewNkpiHeader(f) {
 		_ = f.Close()
-		return nil, fmt.Errorf("pvf %q uses NewNkpi protected container format (not yet supported in Legacy mode)", path)
+		return nil, fmt.Errorf("open pvf %q: %w", path, ErrNewNkpi)
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		_ = f.Close()
@@ -99,7 +99,7 @@ func Open(path string, opts OpenOptions) (*Archive, error) {
 	}
 	if guidLen < 0 || guidLen > 1024 {
 		_ = f.Close()
-		return nil, fmt.Errorf("invalid guidLen %d (is this a valid Legacy Script.pvf?)", guidLen)
+		return nil, fmt.Errorf("open pvf %q: %w (guidLen=%d)", path, unreadableHeaderError(hasFooter), guidLen)
 	}
 
 	guid := make([]byte, guidLen)
@@ -683,14 +683,37 @@ func checkFooter(f *os.File, size int64) bool {
 	return bytes.Equal(buf, FooterSignature)
 }
 
+var (
+	// ErrEncryptedHeader means the file is a pvfUtility pack whose header was scrambled afterwards.
+	ErrEncryptedHeader = errors.New("PVF 文件头已被加密（常见于客户端自带的 Script.pvf），请改用未加密的 Script.pvf，例如服务端使用的那份")
+	ErrNewNkpi         = errors.New("这是新版 NKPI 格式的 PVF（DNF90 等新版客户端使用），PvfForge 目前只支持旧版 Script.pvf 格式")
+	ErrUnknownHeader   = errors.New("无法识别的 PVF 文件头：文件可能已加密、已损坏，或不是 Script.pvf，请改用未加密的 Script.pvf")
+)
+
+func unreadableHeaderError(hasFooter bool) error {
+	if hasFooter {
+		return ErrEncryptedHeader
+	}
+	return ErrUnknownHeader
+}
+
+// nkpiMagics are the first four bytes of an NKPI container. Its header is encrypted with a fixed key,
+// so "nkpi" always turns into the same bytes on disk.
+var nkpiMagics = [][]byte{
+	{0x22, 0x25, 0xe8, 0x33}, // current clients, e.g. DNF90
+	{0xa5, 0x2e, 0x97, 0xc3}, // earlier key
+	[]byte("nkpi"),           // decrypted header
+}
+
 func isNewNkpiHeader(f *os.File) bool {
-	var hdr [48]byte
-	if _, err := f.ReadAt(hdr[:], 0); err != nil {
+	var magic [4]byte
+	if _, err := f.ReadAt(magic[:], 0); err != nil {
 		return false
 	}
-
-	if binary.LittleEndian.Uint32(hdr[0:4]) == 0x69706B6E {
-		return true
+	for _, m := range nkpiMagics {
+		if bytes.Equal(magic[:], m) {
+			return true
+		}
 	}
 	return false
 }

@@ -2,6 +2,7 @@ package pvf
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,6 +124,30 @@ func TestSyntheticArchiveAndScriptRoundTrip(t *testing.T) {
 	newText, err := Decompile(newEquBytes, arc2.StringTable(), arc2.StringView())
 	if err != nil || !strings.Contains(newText, "999\t1024") {
 		t.Fatalf("modified equ mismatch: err=%v text=%s", err, newText)
+	}
+}
+
+func TestOpenReportsUnsupportedHeader(t *testing.T) {
+	scrambled := bytes.Repeat([]byte{0x00, 0x01, 0x52, 0x5d}, 1024)
+	for _, tc := range []struct {
+		name string
+		data []byte
+		want error
+	}{
+		{"pvfUtility pack", append(bytes.Clone(scrambled), FooterSignature...), ErrEncryptedHeader},
+		{"no footer", scrambled, ErrUnknownHeader},
+		{"nkpi", append([]byte{0x22, 0x25, 0xe8, 0x33}, scrambled...), ErrNewNkpi},
+		{"nkpi, earlier key", append([]byte{0xa5, 0x2e, 0x97, 0xc3}, scrambled...), ErrNewNkpi},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "Script.pvf")
+			if err := os.WriteFile(path, tc.data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Open(path, OpenOptions{}); !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+		})
 	}
 }
 
