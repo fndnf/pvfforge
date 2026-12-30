@@ -172,11 +172,12 @@ func (w *Workspace) writeVerified(dest string, res *RepackResult) (tmp string, e
 	}
 	tmp = f.Name()
 	_ = f.Close()
-	defer func() {
+	// The name is passed in because the error returns below reset tmp to "".
+	defer func(name string) {
 		if err != nil {
-			_ = os.Remove(tmp)
+			_ = os.Remove(name)
 		}
-	}()
+	}(tmp)
 
 	if err := w.base.Repack(tmp, pvf.RepackOptions{Overrides: overrides, StringTable: st, AllowOverwrite: true}); err != nil {
 		return "", fmt.Errorf("repack: %w", err)
