@@ -1194,6 +1194,63 @@ func TestRepack(t *testing.T) {
 	}
 }
 
+func TestRepackFailureRemovesTemp(t *testing.T) {
+	const nut = "sqr/a.nut"
+	stage := func(t *testing.T, w *Workspace, p string, action Action, data string) {
+		t.Helper()
+		must(t, os.MkdirAll(filepath.Join(w.dir, blobsDir), 0o755))
+		hash, err := w.writeBlob([]byte(data))
+		must(t, err)
+		w.files[p] = &StagedFile{Path: p, Action: action, BlobHash: hash}
+	}
+	for _, tc := range []struct {
+		name, want string
+		breakIt    func(t *testing.T, w *Workspace)
+	}{
+		{"write", "pvf archive is closed", func(t *testing.T, w *Workspace) {
+			stage(t, w, nut, ActionModify, "x")
+			must(t, w.base.Close())
+		}},
+		{"reopen", "parse stringtable.bin", func(t *testing.T, w *Workspace) {
+			stage(t, w, stringTablePath, ActionModify, "\xff\xff\xff\x7f")
+		}},
+		{"file count", "files, expected", func(t *testing.T, w *Workspace) {
+			stage(t, w, nut, ActionAdd, "x")
+		}},
+		{"content", "does not match the staged content", func(t *testing.T, w *Workspace) {
+			// Both keys name the same file, so only the later one is written.
+			stage(t, w, "SQR/a.nut", ActionModify, "x")
+			stage(t, w, nut, ActionModify, "y")
+		}},
+		{"string count", "string table has", func(t *testing.T, w *Workspace) {
+			stage(t, w, stringTablePath, ActionModify, string(mustRead(t, w.base, stringTablePath)))
+			_, err := w.st.Intern("extra")
+			must(t, err)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWS(t)
+			src := w.base.FilePath()
+			original, err := os.ReadFile(src)
+			must(t, err)
+			tc.breakIt(t, w)
+
+			_, err = w.Repack(src, RepackOptions{Force: true, ReplaceOriginal: true})
+			wantErr(t, err, tc.want)
+			entries, err := os.ReadDir(filepath.Dir(src))
+			must(t, err)
+			for _, e := range entries {
+				if e.Name() != filepath.Base(src) {
+					t.Errorf("failed repack left %q behind", e.Name())
+				}
+			}
+			if b, err := os.ReadFile(src); err != nil || !bytes.Equal(b, original) {
+				t.Errorf("failed repack changed the original PVF (read error: %v)", err)
+			}
+		})
+	}
+}
+
 func TestPortFromRef(t *testing.T) {
 	ref := fixture{
 		enc: pvf.EncodingUTF8,
