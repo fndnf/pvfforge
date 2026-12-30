@@ -243,15 +243,12 @@ func (s *Service) OpenPVF(pvfPath, refPath, sessionDir string, enc pvf.Encoding)
 		}
 	}
 
-	if strings.TrimSpace(sessionDir) == "" {
-		sessionDir, err = DefaultSessionDir(pvfPath)
-		if err != nil {
-			_ = base.Close()
-			if ref != nil {
-				_ = ref.Close()
-			}
-			return err
+	if sessionDir, err = sessionDirFor(pvfPath, strings.TrimSpace(sessionDir)); err != nil {
+		_ = base.Close()
+		if ref != nil {
+			_ = ref.Close()
 		}
+		return err
 	}
 
 	ws, err := workspace.Open(sessionDir, base, workspace.Options{Ref: ref})
