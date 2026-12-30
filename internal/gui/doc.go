@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -175,6 +176,40 @@ func (a *App) drafts() []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// applyDrafts stages the drafts of paths one after another and then calls done. It stops at the first
+// one that cannot be staged and shows it.
+func (a *App) applyDrafts(paths []string, done func()) {
+	if len(paths) == 0 {
+		done()
+		return
+	}
+	d := a.browse.docs[paths[0]]
+	next := func(ok bool) {
+		if ok {
+			a.applyDrafts(paths[1:], done)
+			return
+		}
+		reason, tab := d.editor.err.Peek(), tabPreview
+		if d.buf.Modified() {
+			tab = tabCode
+			if reason == "" {
+				reason = d.saveErr.Peek()
+			}
+		}
+		a.browse.tab.Set(tab)
+		a.jump(d.path)
+		a.fail("没有退出，有修改未能应用", fmt.Errorf("%s\n%s", d.path, reason))
+	}
+	switch {
+	case d == nil || !d.unsaved():
+		a.applyDrafts(paths[1:], done)
+	case d.editor.dirty.Peek():
+		d.editor.saveThen(next)
+	default:
+		a.saveCodeThen(d, next)
+	}
 }
 
 func (a *App) choose(path string) {
@@ -417,8 +452,9 @@ func (a *App) reloadDocs() {
 	}
 }
 
-func (a *App) edit(d *doc, work func() (*presenter.ItemView, error), failed func(error), done func()) {
+func (a *App) edit(d *doc, work func() (*presenter.ItemView, error), failed func(error), done func(), then func(ok bool)) {
 	if a.busy() {
+		then(false)
 		return
 	}
 	a.saving.Set(true)
@@ -428,11 +464,13 @@ func (a *App) edit(d *doc, work func() (*presenter.ItemView, error), failed func
 			a.saving.Set(false)
 			if err != nil {
 				failed(err)
+				then(false)
 				return
 			}
 			done()
 			d.setItem(item)
 			a.stagingChanged()
+			then(true)
 		}
 	})
 }

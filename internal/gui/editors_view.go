@@ -208,16 +208,21 @@ func (e *docEditor) revert() {
 	e.load(e.d.item.Peek())
 }
 
-func (e *docEditor) save() {
+func (e *docEditor) save() { e.saveThen(func(bool) {}) }
+
+func (e *docEditor) saveThen(then func(ok bool)) {
 	if !e.dirty.Peek() || e.loading.Peek() || e.a.busy() {
+		then(false)
 		return
 	}
 	switch {
 	case e.d.buf.Modified():
 		e.err.Set("代码视图中有未保存的修改，请先保存或还原。")
+		then(false)
 		return
 	case e.stale.Peek():
 		e.err.Set("文件已在别处修改，请先放弃这里的修改并重新载入。")
+		then(false)
 		return
 	case len(e.invalid) > 0:
 		var names []string
@@ -226,6 +231,7 @@ func (e *docEditor) save() {
 		}
 		slices.Sort(names)
 		e.err.Set("这些栏位不是有效的数字：" + strings.Join(slices.Compact(names), "、"))
+		then(false)
 		return
 	}
 	e.err.Set("")
@@ -254,7 +260,7 @@ func (e *docEditor) save() {
 		if len(prices) > 0 {
 			e.a.stagingChanged()
 		}
-	}, func() { e.dirty.Set(false) })
+	}, func() { e.dirty.Set(false) }, then)
 }
 
 func saveEditorModel(p *presenter.Presenter, file string, model any) (*presenter.ItemView, error) {
