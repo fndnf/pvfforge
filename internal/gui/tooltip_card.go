@@ -681,7 +681,7 @@ func (ed *cardEditor) stage(work func() (*presenter.ItemView, error)) {
 		return
 	}
 	st.err.Set("")
-	ed.a.edit(ed.d, work, func(err error) { st.err.Set(err.Error()) }, func() { st.key.Set("") })
+	ed.a.edit(ed.d, work, func(err error) { st.err.Set(err.Error()) }, func() { st.key.Set("") }, func(bool) {})
 }
 
 func (ed *cardEditor) addAttribute(tip *presenter.TooltipView) {

@@ -708,6 +708,135 @@ func TestOpenReplacedPVF(t *testing.T) {
 	})
 }
 
+func TestQuitWithDrafts(t *testing.T) {
+	// begin leaves a draft in the code view of the coat and one in the editor of the gift box.
+	begin := func(t *testing.T) (h *harness, coat, gift *doc, quits *int) {
+		t.Helper()
+		h = start(t, false)
+		h.click("羊毛背心")
+		coat = h.a.browse.cur.Peek()
+		replaceDraft(h, coat, "羊毛背心", "丝绸背心")
+		h.click("道具/礼盒")
+		h.click("冒险家礼盒")
+		gift = h.a.browse.cur.Peek()
+		gift.editor.model.(*presenter.GiftBoxView).Data.Package[0].Count = 7
+		gift.editor.change()
+		h.settle()
+		return h, coat, gift, new(int)
+	}
+	quit := func(h *harness, n *int) {
+		h.a.guardQuit(func() { *n++ })
+		h.settle()
+	}
+	staged := func(h *harness) string {
+		var out []string
+		for _, f := range h.p.Status().Files {
+			out = append(out, f.Path)
+		}
+		return strings.Join(out, " ")
+	}
+
+	t.Run("nothing to ask", func(t *testing.T) {
+		h, n := start(t, false), 0
+		if quit(h, &n); n != 1 || h.a.ask.Peek() != nil {
+			t.Errorf("quit %d times", n)
+		}
+	})
+
+	t.Run("cancel and discard", func(t *testing.T) {
+		h, _, _, n := begin(t)
+		quit(h, n)
+		h.wants("有未应用的修改", fx.Coat, fx.Gift, "应用并退出", "丢弃并退出")
+		h.shot("quit")
+		h.click("取消")
+		if *n != 0 || len(h.a.drafts()) != 2 {
+			t.Fatalf("cancel: quit %d times, drafts %v", *n, h.a.drafts())
+		}
+		quit(h, n)
+		h.click("丢弃并退出")
+		if *n != 1 || staged(h) != "" {
+			t.Errorf("discard: quit %d times, staged %q", *n, staged(h))
+		}
+	})
+
+	t.Run("apply", func(t *testing.T) {
+		h, _, _, n := begin(t)
+		quit(h, n)
+		h.click("应用并退出")
+		if want := fx.Coat + " " + fx.Gift; *n != 1 || staged(h) != want {
+			t.Fatalf("quit %d times, staged %q", *n, staged(h))
+		}
+
+		// What the next start shows comes from disk.
+		p := presenter.New(app.New(h.cfg, h.cfgPath))
+		defer p.Close()
+		if err := p.OpenPVF(h.cfg.PVFPath); err != nil {
+			t.Fatal(err)
+		}
+		if it, err := p.LoadItem(fx.Coat); err != nil || it.Tooltip.Name != "丝绸背心" {
+			t.Errorf("coat: %v, %v", it, err)
+		}
+		if g, err := p.LoadGiftBox(fx.Gift); err != nil || g.Data.Package[0].Count != 7 {
+			t.Errorf("gift: %+v, %v", g, err)
+		}
+	})
+
+	t.Run("broken code", func(t *testing.T) {
+		h, coat, _, n := begin(t)
+		replaceDraft(h, coat, "[rarity]", "[rarity")
+		quit(h, n)
+		h.click("应用并退出")
+		h.wants("没有退出，有修改未能应用", "未保存到暂存")
+		h.shot("quit-failed")
+		if *n != 0 || h.a.browse.cur.Peek() != coat || len(h.a.drafts()) != 2 {
+			t.Fatalf("quit %d times, drafts %v", *n, h.a.drafts())
+		}
+		replaceDraft(h, coat, "[rarity", "[rarity]")
+		quit(h, n)
+		h.click("应用并退出")
+		if *n != 1 || len(h.p.Status().Files) != 2 {
+			t.Errorf("after the fix: quit %d times, staged %q", *n, staged(h))
+		}
+	})
+
+	t.Run("editor conflict", func(t *testing.T) {
+		h, coat, gift, n := begin(t)
+		replaceDraft(h, gift, "冒险家礼盒", "新手礼盒")
+		h.click("返回")
+		quit(h, n)
+		h.click("应用并退出")
+		h.wants("没有退出，有修改未能应用", "代码视图中有未保存的修改")
+		if *n != 0 || h.a.browse.cur.Peek() != gift || !gift.unsaved() || coat.unsaved() {
+			t.Errorf("quit %d times, drafts %v", *n, h.a.drafts())
+		}
+	})
+
+	t.Run("edit while applying", func(t *testing.T) {
+		h, coat, _, n := begin(t)
+		h.a.guardQuit(func() { *n++ })
+		h.a.ask.Peek().do()
+		h.a.ask.Set(nil)
+		replaceDraft(h, coat, "丝绸背心", "棉布背心")
+		if *n != 0 || h.a.ask.Peek() == nil {
+			t.Fatalf("quit %d times without asking about the new edit", *n)
+		}
+		h.click("应用并退出")
+		if *n != 1 || !strings.Contains(h.text(fx.Coat), "棉布背心") {
+			t.Errorf("quit %d times, coat:\n%s", *n, h.text(fx.Coat))
+		}
+	})
+}
+
+func replaceDraft(h *harness, d *doc, old, new string) {
+	h.t.Helper()
+	i := strings.Index(d.buf.String(), old)
+	if i < 0 {
+		h.t.Fatalf("%q not in\n%s", old, d.buf)
+	}
+	d.buf.Edit(editor.Edit{Start: i, End: i + len(old), Text: new})
+	h.settle()
+}
+
 func TestResolve(t *testing.T) {
 	cfg := app.Config{PVFPath: "/a.pvf", SessionDir: "/s", Encoding: pvf.EncodingTW, KBDir: "/kb"}
 	if st := Resolve(cfg, Flags{}); st.Session != "/s" || st.Encoding != pvf.EncodingTW || st.KB != "/kb" {

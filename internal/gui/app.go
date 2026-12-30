@@ -509,6 +509,10 @@ type question struct {
 	yes, no       string
 	danger        bool
 	do            func()
+
+	// alt is an optional second way to go on.
+	alt   string
+	altDo func()
 }
 
 func (a *App) questionDialog() {
@@ -521,6 +525,12 @@ func (a *App) questionDialog() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Justify(s.End), s.Padding(6, 0, 0, 0)).Children(func() {
 			if q.no != "" {
 				ui.Button(q.no).OnClick(func() { a.ask.Set(nil) })
+			}
+			if q.alt != "" {
+				ui.Button(q.alt).Style(s.TextColor(s.Palette.Danger)).OnClick(func() {
+					a.ask.Set(nil)
+					q.altDo()
+				})
 			}
 			yes := ui.PrimaryButton(q.yes).OnClick(func() {
 				a.ask.Set(nil)
@@ -546,6 +556,26 @@ func (a *App) guardDrafts(action string, do func()) {
 		detail: action + "会丢弃这些文件尚未应用到暂存区的修改（含可视化编辑器与代码视图）：\n" + listPaths(drafts, 8),
 		yes:    "丢弃并继续", no: "取消", danger: true,
 		do: do,
+	})
+}
+
+func (a *App) guardQuit(quit func()) {
+	drafts := a.drafts()
+	if len(drafts) == 0 {
+		quit()
+		return
+	}
+	a.ask.Set(&question{
+		title:  "有未应用的修改",
+		detail: "这些文件的修改还没有应用到暂存区（含可视化编辑器与代码视图），直接退出会丢失：\n" + listPaths(drafts, 8),
+		yes:    "应用并退出", no: "取消", alt: "丢弃并退出",
+		do: func() {
+			if !a.busy() {
+				// Edits made while the drafts are being applied are asked about again.
+				a.applyDrafts(drafts, func() { a.guardQuit(quit) })
+			}
+		},
+		altDo: quit,
 	})
 }
 

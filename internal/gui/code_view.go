@@ -86,13 +86,17 @@ func compileMessage(e pvf.CompileError) string {
 	return msg
 }
 
-func (a *App) saveCode(d *doc) {
+func (a *App) saveCode(d *doc) { a.saveCodeThen(d, func(bool) {}) }
+
+func (a *App) saveCodeThen(d *doc, then func(ok bool)) {
 	if !d.buf.Modified() || a.busy() {
+		then(false)
 		return
 	}
 	var out bytes.Buffer
 	if _, err := d.buf.WriteTo(&out); err != nil {
 		a.fail("保存失败", err)
+		then(false)
 		return
 	}
 	at, text := d.buf.Snapshot(), out.String()
@@ -120,7 +124,7 @@ func (a *App) saveCode(d *doc) {
 	}, func() {
 		d.markSaved(at)
 		d.st.SetDiagnostics(d.st.Version(), nil)
-	})
+	}, then)
 }
 
 func (a *App) explainTag(d *doc, r editor.HoverRequest) {

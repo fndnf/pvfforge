@@ -72,7 +72,7 @@ func Run(f Flags) error {
 			}
 			if a.c != nil && len(a.drafts()) > 0 {
 				e.PreventDefault()
-				a.guardDrafts("退出", func() {
+				a.guardQuit(func() {
 					a.stopMCP()
 					leave = true
 					win.Close()
