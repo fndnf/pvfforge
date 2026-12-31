@@ -136,7 +136,6 @@ func TestOpenReportsUnsupportedHeader(t *testing.T) {
 	}{
 		{"pvfUtility pack", append(bytes.Clone(scrambled), FooterSignature...), ErrEncryptedHeader},
 		{"no footer", scrambled, ErrUnknownHeader},
-		{"nkpi, earlier key", append([]byte{0xa5, 0x2e, 0x97, 0xc3}, scrambled...), ErrOldNkpi},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "Script.pvf")

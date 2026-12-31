@@ -33,6 +33,11 @@ func utf16Bytes(s string) []byte {
 // others without changing the content of the files.
 func writeNkpi(t *testing.T, files []nkpiTestFile, extra ...string) string {
 	t.Helper()
+	return writeNkpiWithKeys(t, nkpiNewKeys, files, extra...)
+}
+
+func writeNkpiWithKeys(t *testing.T, keys nkpiKeyset, files []nkpiTestFile, extra ...string) string {
+	t.Helper()
 	le := binary.LittleEndian
 	var ascii, wide []byte
 	refs := map[string]uint32{}
@@ -66,7 +71,7 @@ func writeNkpi(t *testing.T, files []nkpiTestFile, extra ...string) string {
 	count := 0
 	flush := func() {
 		packed := pack(group)
-		nkpiCrypt("bODy", nkpiDataSalt, packed)
+		keys.crypt(keys.body, nkpiDataSalt, packed)
 		body = append(body, packed...)
 		groups = le.AppendUint32(le.AppendUint32(groups, uint32(len(body))), uint32(len(group)))
 		group = nil
@@ -103,15 +108,15 @@ func writeNkpi(t *testing.T, files []nkpiTestFile, extra ...string) string {
 			flush()
 		}
 	}
-	nkpiCrypt("grpi", nkpiDataSalt, groups)
+	keys.crypt(keys.grpi, nkpiDataSalt, groups)
 
 	names := []byte("unknown!")
-	for i, p := range []nkpiStrings{nkpiASCII, nkpiWide} {
+	for i, p := range []nkpiStrings{keys.ascii, keys.wide} {
 		data := [][]byte{ascii, wide}[i]
 		packed := pack(data)
 		names = le.AppendUint32(names, uint32(len(packed))^p.mask)
 		names = le.AppendUint32(names, uint32(len(data))^uint32(len(packed)))
-		nkpiCrypt(p.key, nkpiStringSalt, packed)
+		keys.crypt(p.key, nkpiStringSalt, packed)
 		names = append(names, packed...)
 	}
 
@@ -119,15 +124,19 @@ func writeNkpi(t *testing.T, files []nkpiTestFile, extra ...string) string {
 		hash.names = append(hash.names, refs[s])
 	}
 	rawHash := hash.encode()
-	nkpiCrypt("hash", nkpiDataSalt, rawHash)
+	keys.crypt(keys.hash, nkpiDataSalt, rawHash)
 	header := make([]byte, nkpiHeaderLen)
 	copy(header, "nkpi header with bytes unknown")
 	for off, v := range map[int]int{24: len(files), 32: len(body), 36: count, 40: len(rawHash), 44: len(names)} {
 		le.PutUint32(header[off:], uint32(v))
 	}
-	nkpiCrypt("hEAd", nkpiDataSalt, header)
-	if !bytes.Equal(header[:4], nkpiMagic) {
-		t.Fatalf("encrypted signature is % x, real files have % x", header[:4], nkpiMagic)
+	keys.crypt(keys.head, nkpiDataSalt, header)
+	wantMagic := nkpiMagic
+	if keys.head == nkpiOldKeys.head {
+		wantMagic = oldNkpiMagic
+	}
+	if !bytes.Equal(header[:4], wantMagic) {
+		t.Fatalf("encrypted signature is % x, real files have % x", header[:4], wantMagic)
 	}
 
 	out := filepath.Join(t.TempDir(), "Script.pvf")
@@ -288,7 +297,7 @@ func TestRealNkpi(t *testing.T) {
 		for _, tok := range tokens {
 			switch tok.Type {
 			case TokenSection, TokenCommand, TokenString, TokenCommandSeparator:
-				if int(tok.Value) >= st.Count() {
+				if tok.Value != nkpiNoString && int(tok.Value) >= st.Count() {
 					t.Fatalf("%s: token %d has no string", e.Path, tok.Type)
 				}
 			case TokenInt, TokenIntEx, TokenFloat:
@@ -298,4 +307,56 @@ func TestRealNkpi(t *testing.T) {
 		}
 	}
 	t.Logf("%d files, %d scripts, %d strings", a.FileCount(), scripts, st.Count())
+}
+
+func TestOldNkpiRoundTrip(t *testing.T) {
+	srcPath := writeNkpiWithKeys(t, nkpiOldKeys, nkpiSample)
+	a, err := Open(srcPath, OpenOptions{})
+	if err != nil {
+		t.Fatalf("open old NKPI: %v", err)
+	}
+	defer a.Close()
+
+	if a.FileCount() != len(nkpiSample) {
+		t.Fatalf("file count = %d, want %d", a.FileCount(), len(nkpiSample))
+	}
+	raw, err := a.ReadFile("equipment/weapon/a.equ")
+	if err != nil {
+		t.Fatalf("read old NKPI entry: %v", err)
+	}
+	text, err := Decompile(raw, a.StringTable(), a.StringView())
+	if err != nil || !strings.Contains(text, "时空主宰者项链") {
+		t.Fatalf("decompile old NKPI entry: err=%v text=%s", err, text)
+	}
+
+	st := a.StringTable().Clone()
+	edited, errs := Compile("#PVF_File\n[name]\n`旧密钥修改测试`\n[grade]\n99\n", st, false)
+	if len(errs) > 0 {
+		t.Fatalf("compile edited: %v", errs)
+	}
+	added, errs := Compile("#PVF_File\n[name]\n`新增旧密钥脚本`\n", st, false)
+	if len(errs) > 0 {
+		t.Fatalf("compile added: %v", errs)
+	}
+	opts := RepackOptions{
+		StringTable: st,
+		Overrides: []FileOverride{
+			{Path: "equipment/weapon/b.equ", Data: edited},
+			{Path: "equipment/weapon/c.equ", Data: added},
+		},
+	}
+	dstPath := filepath.Join(t.TempDir(), "Script_out.pvf")
+	if err := a.Repack(dstPath, opts); err != nil {
+		t.Fatalf("repack old NKPI: %v", err)
+	}
+
+	b, err := Open(dstPath, OpenOptions{})
+	if err != nil {
+		t.Fatalf("reopen repacked old NKPI: %v", err)
+	}
+	defer b.Close()
+
+	if err := b.CheckRepacked(a, opts); err != nil {
+		t.Fatalf("check repacked old NKPI: %v", err)
+	}
 }

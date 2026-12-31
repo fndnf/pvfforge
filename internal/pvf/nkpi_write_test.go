@@ -194,7 +194,7 @@ func TestNkpiRefusesWhatItCannotStore(t *testing.T) {
 		"string link":     {Path: "etc/x.etc", Data: link},
 		"unknown type":    {Path: "etc/x.etc", Data: []byte{0xB0, 0xD0, 0x84, 0, 0, 0, 0}},
 		"trailing bytes":  {Path: "etc/x.etc", Data: append(slices.Clone(script), 1)},
-		"missing string":  {Path: "etc/x.etc", Data: []byte{0xB0, 0xD0, 7, 0xFF, 0xFF, 0xFF, 0xFF}},
+		"missing string":  {Path: "etc/x.etc", Data: []byte{0xB0, 0xD0, 7, 0xFE, 0xFF, 0xFF, 0xFF}},
 		"string past end": {Path: "etc/x.etc", Data: []byte{0xB0, 0xD0, 7, 0xFF, 0xFF, 0, 0}},
 	} {
 		p := filepath.Join(t.TempDir(), "out.pvf")

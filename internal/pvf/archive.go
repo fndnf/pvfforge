@@ -84,15 +84,19 @@ func Open(path string, opts OpenOptions) (*Archive, error) {
 
 	switch magic := readMagic(f); {
 	case bytes.Equal(magic, nkpiMagic):
-		a, err := openNkpi(path, f, fi.Size())
+		a, err := openNkpi(path, f, fi.Size(), nkpiNewKeys)
 		if err != nil {
 			_ = f.Close()
 			return nil, fmt.Errorf("open NKPI pvf %q: %w", path, err)
 		}
 		return a, nil
 	case bytes.Equal(magic, oldNkpiMagic):
-		_ = f.Close()
-		return nil, fmt.Errorf("open pvf %q: %w", path, ErrOldNkpi)
+		a, err := openNkpi(path, f, fi.Size(), nkpiOldKeys)
+		if err != nil {
+			_ = f.Close()
+			return nil, fmt.Errorf("open NKPI pvf %q: %w", path, err)
+		}
+		return a, nil
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		_ = f.Close()
