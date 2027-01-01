@@ -45,7 +45,10 @@ const (
 	nkpiScript = 1
 	nkpiText   = 3
 
-	nkpiNoString = math.MaxUint32
+	// NkpiEmptyString is the sentinel used in NKPI scripts for an empty string reference.
+	NkpiEmptyString = math.MaxUint32
+	// nkpiBadString marks a non-empty raw string reference that could not be resolved.
+	nkpiBadString = math.MaxUint32 - 1
 
 	nkpiDataSalt   = 0x269EC3
 	nkpiStringSalt = 0x269EC9
@@ -162,7 +165,7 @@ type nkpiPool struct {
 func (p *nkpiPool) index(pos uint32) uint32 {
 	word, bit := int(pos/64), uint64(1)<<(pos%64)
 	if word >= len(p.starts) || p.starts[word]&bit == 0 {
-		return nkpiNoString
+		return nkpiBadString
 	}
 	return p.first + p.before[word] + uint32(bits.OnesCount64(p.starts[word]&(bit-1)))
 }
@@ -180,8 +183,11 @@ func newNkpiPool(first, length int, starts []uint32) nkpiPool {
 	return p
 }
 
-// stringIndex returns nkpiNoString if ref is not the start of a string.
+// stringIndex returns NkpiEmptyString for an empty marker, or nkpiBadString if ref is not the start of a string.
 func (k *nkpiArchive) stringIndex(ref uint32) uint32 {
+	if ref == NkpiEmptyString {
+		return NkpiEmptyString
+	}
 	if ref&1 != 0 {
 		return k.wide.index(ref >> 1)
 	}
@@ -287,11 +293,6 @@ type nkpiStrings struct {
 	key  string
 	mask uint32
 }
-
-var (
-	nkpiASCII = nkpiNewKeys.ascii
-	nkpiWide  = nkpiNewKeys.wide
-)
 
 // split cuts the pool off the front of data. raw is the pool as stored, with its header.
 func (p nkpiStrings) split(keys nkpiKeyset, data []byte) (raw, plain, rest []byte, err error) {
@@ -431,7 +432,7 @@ func (k *nkpiArchive) measure(raw []byte, kind uint32, sums []uint32) (int, uint
 		for i := 0; i+5 <= len(raw); i += 5 {
 			v := binary.LittleEndian.Uint32(raw[i+1:])
 			if nkpiIsString(raw[i]) {
-				if idx := k.stringIndex(v); idx != nkpiNoString {
+				if idx := k.stringIndex(v); idx != NkpiEmptyString && idx != nkpiBadString {
 					v = sums[idx]
 				}
 			}

@@ -14,10 +14,15 @@ import (
 	"unicode/utf16"
 )
 
+type nkpiRawToken struct {
+	kind  byte
+	value uint32
+}
+
 type nkpiTestFile struct {
 	path   string
 	kind   uint32
-	tokens []any // int, float32, or a string with the token type as its first byte
+	tokens []any // int, float32, nkpiRawToken, or a string with the token type as its first byte
 	text   string
 }
 
@@ -83,6 +88,8 @@ func writeNkpiWithKeys(t *testing.T, keys nkpiKeyset, files []nkpiTestFile, extr
 			switch v := tok.(type) {
 			case int:
 				raw = le.AppendUint32(append(raw, 0), uint32(v))
+			case nkpiRawToken:
+				raw = le.AppendUint32(append(raw, v.kind), v.value)
 			case string:
 				raw = le.AppendUint32(append(raw, v[0]), intern(v[1:]))
 			}
@@ -297,7 +304,7 @@ func TestRealNkpi(t *testing.T) {
 		for _, tok := range tokens {
 			switch tok.Type {
 			case TokenSection, TokenCommand, TokenString, TokenCommandSeparator:
-				if tok.Value != nkpiNoString && int(tok.Value) >= st.Count() {
+				if tok.Value != NkpiEmptyString && int(tok.Value) >= st.Count() {
 					t.Fatalf("%s: token %d has no string", e.Path, tok.Type)
 				}
 			case TokenInt, TokenIntEx, TokenFloat:
@@ -310,15 +317,25 @@ func TestRealNkpi(t *testing.T) {
 }
 
 func TestOldNkpiRoundTrip(t *testing.T) {
-	srcPath := writeNkpiWithKeys(t, nkpiOldKeys, nkpiSample)
+	files := append(slices.Clone(nkpiSample), nkpiTestFile{
+		path: "equipment/weapon/empty_marker.equ",
+		kind: nkpiScript,
+		tokens: []any{
+			"\x03[name]",
+			nkpiRawToken{kind: 6, value: NkpiEmptyString},
+			"\x03[grade]",
+			76,
+		},
+	})
+	srcPath := writeNkpiWithKeys(t, nkpiOldKeys, files)
 	a, err := Open(srcPath, OpenOptions{})
 	if err != nil {
 		t.Fatalf("open old NKPI: %v", err)
 	}
 	defer a.Close()
 
-	if a.FileCount() != len(nkpiSample) {
-		t.Fatalf("file count = %d, want %d", a.FileCount(), len(nkpiSample))
+	if a.FileCount() != len(files) {
+		t.Fatalf("file count = %d, want %d", a.FileCount(), len(files))
 	}
 	raw, err := a.ReadFile("equipment/weapon/a.equ")
 	if err != nil {
@@ -327,6 +344,14 @@ func TestOldNkpiRoundTrip(t *testing.T) {
 	text, err := Decompile(raw, a.StringTable(), a.StringView())
 	if err != nil || !strings.Contains(text, "时空主宰者项链") {
 		t.Fatalf("decompile old NKPI entry: err=%v text=%s", err, text)
+	}
+	emptyRaw, err := a.ReadFile("equipment/weapon/empty_marker.equ")
+	if err != nil {
+		t.Fatalf("read empty_marker.equ: %v", err)
+	}
+	emptyToks, err := DecodeTokens(emptyRaw)
+	if err != nil || len(emptyToks) != 4 || emptyToks[1].Value != NkpiEmptyString {
+		t.Fatalf("expected preserved empty marker, got toks=%+v err=%v", emptyToks, err)
 	}
 
 	st := a.StringTable().Clone()
@@ -338,11 +363,15 @@ func TestOldNkpiRoundTrip(t *testing.T) {
 	if len(errs) > 0 {
 		t.Fatalf("compile added: %v", errs)
 	}
+	// Modify an unrelated number while keeping the 0xFFFFFFFF empty marker token intact.
+	emptyToks[3].Value = 77
+	editedEmpty := EncodeTokens(emptyToks)
 	opts := RepackOptions{
 		StringTable: st,
 		Overrides: []FileOverride{
 			{Path: "equipment/weapon/b.equ", Data: edited},
 			{Path: "equipment/weapon/c.equ", Data: added},
+			{Path: "equipment/weapon/empty_marker.equ", Data: editedEmpty},
 		},
 	}
 	dstPath := filepath.Join(t.TempDir(), "Script_out.pvf")
@@ -358,5 +387,56 @@ func TestOldNkpiRoundTrip(t *testing.T) {
 
 	if err := b.CheckRepacked(a, opts); err != nil {
 		t.Fatalf("check repacked old NKPI: %v", err)
+	}
+}
+
+func TestNkpiRejectsUnresolvableStringRef(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		keys nkpiKeyset
+	}{
+		{"new_keys", nkpiNewKeys},
+		{"old_keys", nkpiOldKeys},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := []nkpiTestFile{
+				{
+					path: "equipment/weapon/bad_ref.equ",
+					kind: nkpiScript,
+					tokens: []any{
+						"\x03[name]",
+						nkpiRawToken{kind: 6, value: 0x6}, // points into the middle of "[name]"
+						"\x03[grade]",
+						76,
+					},
+				},
+			}
+			srcPath := writeNkpiWithKeys(t, tc.keys, files)
+			a, err := Open(srcPath, OpenOptions{})
+			if err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			defer a.Close()
+
+			raw, err := a.ReadFile("equipment/weapon/bad_ref.equ")
+			if err != nil {
+				t.Fatalf("read: %v", err)
+			}
+			toks, err := DecodeTokens(raw)
+			if err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			toks[3].Value = 77
+			out := filepath.Join(t.TempDir(), "out.pvf")
+			err = a.Repack(out, RepackOptions{
+				StringTable: a.StringTable(),
+				Overrides: []FileOverride{
+					{Path: "equipment/weapon/bad_ref.equ", Data: EncodeTokens(toks)},
+				},
+			})
+			if err == nil {
+				t.Fatal("expected Repack to reject unresolvable string reference 0x6")
+			}
+		})
 	}
 }

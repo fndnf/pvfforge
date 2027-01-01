@@ -157,8 +157,8 @@ type nkpiWriter struct {
 
 // ref returns the reference to a string of the string table, and adds the string if it is new.
 func (w *nkpiWriter) ref(idx uint32) (uint32, error) {
-	if idx == nkpiNoString {
-		return nkpiNoString, nil
+	if idx == NkpiEmptyString {
+		return NkpiEmptyString, nil
 	}
 	if int64(idx) < int64(len(w.a.nkpi.refs)) {
 		return w.a.nkpi.refs[idx], nil
@@ -594,7 +594,7 @@ func sameScript(want []byte, wantStrings *StringTable, got []byte, gotStrings *S
 	for i := range x {
 		same := x[i] == y[i]
 		if kind, ok := nkpiRawType(x[i].Type); ok && nkpiIsString(kind) {
-			if x[i].Value == nkpiNoString && y[i].Value == nkpiNoString {
+			if x[i].Value == NkpiEmptyString && y[i].Value == NkpiEmptyString {
 				same = x[i].Type == y[i].Type
 			} else {
 				s, found := wantStrings.Get(int(x[i].Value))
@@ -765,6 +765,12 @@ func (a *Archive) checkNkpiHash(s, old *nkpiSections) error {
 		}
 		inNames[ref] = true
 		prev = text
+	}
+	for ref := range wasNamed {
+		if !inNames[ref] {
+			text, _ := a.stringTable.Get(int(a.nkpi.stringIndex(ref)))
+			return fmt.Errorf("the name list lost %q", text)
+		}
 	}
 	for ref := range used {
 		if !inNames[ref] {

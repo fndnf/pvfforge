@@ -166,6 +166,9 @@ func (pt *porter) convert(p string) ([]byte, error) {
 		}
 		if hasStringIndex(t.Type) {
 			s, ok := refStr(t.Value)
+			if !ok && t.Value == pvf.NkpiEmptyString {
+				s, ok = "", true
+			}
 			if !ok {
 				bad = append(bad, fmt.Sprintf("string index %d is out of range in the reference PVF", t.Value))
 				continue
