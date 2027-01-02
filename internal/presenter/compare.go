@@ -165,6 +165,12 @@ func (c *compareContext) sameScript(a, b []byte) bool {
 		x, y := binary.LittleEndian.Uint32(a[i+1:]), binary.LittleEndian.Uint32(b[i+1:])
 		switch t {
 		case pvf.TokenSection, pvf.TokenCommand, pvf.TokenString, pvf.TokenCommandSeparator, pvf.TokenStringLink:
+			if x == pvf.NkpiEmptyString && y == pvf.NkpiEmptyString {
+				break
+			}
+			if x == pvf.NkpiEmptyString || y == pvf.NkpiEmptyString {
+				return false
+			}
 			if int64(x) >= int64(len(c.strs)) || int64(y) >= int64(len(c.refStrs)) || c.strs[x] != c.refStrs[y] {
 				return false
 			}

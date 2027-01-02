@@ -45,7 +45,10 @@ const (
 	nkpiScript = 1
 	nkpiText   = 3
 
-	nkpiNoString = math.MaxUint32
+	// NkpiEmptyString is the sentinel used in NKPI scripts for an empty string reference.
+	NkpiEmptyString = math.MaxUint32
+	// nkpiBadString marks a non-empty raw string reference that could not be resolved.
+	nkpiBadString = math.MaxUint32 - 1
 
 	nkpiDataSalt   = 0x269EC3
 	nkpiStringSalt = 0x269EC9
@@ -53,10 +56,32 @@ const (
 	nkpiCacheBytes = 256 << 20
 )
 
-// nkpiCrypt encrypts or decrypts buf in place.
-func nkpiCrypt(key string, salt uint32, buf []byte) {
+// nkpiKeyset holds the cipher parameters of an NKPI variant.
+type nkpiKeyset struct {
+	mult, mult4            uint32
+	head, hash, grpi, body string
+	ascii, wide            nkpiStrings
+}
+
+var (
+	nkpiNewKeys = nkpiKeyset{
+		mult: 0x393, mult4: 0x339E9711,
+		head: "hEAd", hash: "hash", grpi: "grpi", body: "bODy",
+		ascii: nkpiStrings{"StRa", 0xAA74472E},
+		wide:  nkpiStrings{"StRw", 0x9A82F037},
+	}
+	nkpiOldKeys = nkpiKeyset{
+		mult: 0x1C1, mult4: 0x76826701,
+		head: "HeaD", hash: "HASH", grpi: "GRPI", body: "BodY",
+		ascii: nkpiStrings{"sTrA", 0xAA74472E},
+		wide:  nkpiStrings{"sTrW", 0x9A82F037},
+	}
+)
+
+// crypt encrypts or decrypts buf in place using this keyset.
+func (ks nkpiKeyset) crypt(key string, salt uint32, buf []byte) {
 	const lcg = 0x343FD
-	seed := uint32(key[0])*0x339E9711 + 0x393*(uint32(key[3])+0x393*(uint32(key[2])+0x393*uint32(key[1])))
+	seed := uint32(key[0])*ks.mult4 + ks.mult*(uint32(key[3])+ks.mult*(uint32(key[2])+ks.mult*uint32(key[1])))
 	next := func() uint32 {
 		hi := lcg*seed + salt
 		seed = lcg*hi + salt
@@ -73,6 +98,11 @@ func nkpiCrypt(key string, salt uint32, buf []byte) {
 			buf[i] ^= last[i-n]
 		}
 	}
+}
+
+// nkpiCrypt encrypts or decrypts buf in place with the new NKPI keyset.
+func nkpiCrypt(key string, salt uint32, buf []byte) {
+	nkpiNewKeys.crypt(key, salt, buf)
 }
 
 func nkpiInflate(data []byte, size int) ([]byte, error) {
@@ -98,6 +128,7 @@ func nkpiInflate(data []byte, size int) ([]byte, error) {
 }
 
 type nkpiArchive struct {
+	keys   nkpiKeyset
 	digest [sha256.Size]byte // of everything before the body
 	groups []nkpiGroup
 	ascii  nkpiPool
@@ -134,7 +165,7 @@ type nkpiPool struct {
 func (p *nkpiPool) index(pos uint32) uint32 {
 	word, bit := int(pos/64), uint64(1)<<(pos%64)
 	if word >= len(p.starts) || p.starts[word]&bit == 0 {
-		return nkpiNoString
+		return nkpiBadString
 	}
 	return p.first + p.before[word] + uint32(bits.OnesCount64(p.starts[word]&(bit-1)))
 }
@@ -152,20 +183,23 @@ func newNkpiPool(first, length int, starts []uint32) nkpiPool {
 	return p
 }
 
-// stringIndex returns nkpiNoString if ref is not the start of a string.
+// stringIndex returns NkpiEmptyString for an empty marker, or nkpiBadString if ref is not the start of a string.
 func (k *nkpiArchive) stringIndex(ref uint32) uint32 {
+	if ref == NkpiEmptyString {
+		return NkpiEmptyString
+	}
 	if ref&1 != 0 {
 		return k.wide.index(ref >> 1)
 	}
 	return k.ascii.index(ref >> 1)
 }
 
-func readNkpiSections(f io.ReaderAt, size int64) (*nkpiSections, error) {
+func readNkpiSections(f io.ReaderAt, size int64, keys nkpiKeyset) (*nkpiSections, error) {
 	header := make([]byte, nkpiHeaderLen)
 	if _, err := f.ReadAt(header, 0); err != nil {
 		return nil, fmt.Errorf("read header: %w", err)
 	}
-	nkpiCrypt("hEAd", nkpiDataSalt, header)
+	keys.crypt(keys.head, nkpiDataSalt, header)
 	field := func(off int) int64 { return int64(binary.LittleEndian.Uint32(header[off:])) }
 	files, bodyLen, groups, hashLen, namesLen := field(nkpiFieldFiles), field(nkpiFieldBody), field(nkpiFieldGroups), field(nkpiFieldHash), field(nkpiFieldNames)
 
@@ -186,20 +220,20 @@ func readNkpiSections(f io.ReaderAt, size int64) (*nkpiSections, error) {
 		return part
 	}
 	s.table, s.hash, s.names, s.groups = next(tableLen), next(hashLen), next(namesLen), next(groupsLen)
-	nkpiCrypt("hash", nkpiDataSalt, s.hash)
-	nkpiCrypt("grpi", nkpiDataSalt, s.groups)
+	keys.crypt(keys.hash, nkpiDataSalt, s.hash)
+	keys.crypt(keys.grpi, nkpiDataSalt, s.groups)
 	return s, nil
 }
 
-func openNkpi(path string, f *os.File, size int64) (*Archive, error) {
-	s, err := readNkpiSections(f, size)
+func openNkpi(path string, f *os.File, size int64, keys nkpiKeyset) (*Archive, error) {
+	s, err := readNkpiSections(f, size, keys)
 	if err != nil {
 		return nil, err
 	}
 	table, groupTable := s.table, s.groups
 	files, groups := len(table)/nkpiFileLen, len(groupTable)/nkpiGroupLen
 
-	k := &nkpiArchive{digest: s.digest, groups: make([]nkpiGroup, groups), cache: nkpiCache{entries: map[uint32]*list.Element{}, order: list.New()}}
+	k := &nkpiArchive{keys: keys, digest: s.digest, groups: make([]nkpiGroup, groups), cache: nkpiCache{entries: map[uint32]*list.Element{}, order: list.New()}}
 	start := int64(0)
 	for i := range k.groups {
 		end := int64(binary.LittleEndian.Uint32(groupTable[i*nkpiGroupLen:]))
@@ -260,13 +294,8 @@ type nkpiStrings struct {
 	mask uint32
 }
 
-var (
-	nkpiASCII = nkpiStrings{"StRa", 0xAA74472E}
-	nkpiWide  = nkpiStrings{"StRw", 0x9A82F037}
-)
-
 // split cuts the pool off the front of data. raw is the pool as stored, with its header.
-func (p nkpiStrings) split(data []byte) (raw, plain, rest []byte, err error) {
+func (p nkpiStrings) split(keys nkpiKeyset, data []byte) (raw, plain, rest []byte, err error) {
 	if len(data) < 8 {
 		return nil, nil, nil, io.ErrUnexpectedEOF
 	}
@@ -277,7 +306,7 @@ func (p nkpiStrings) split(data []byte) (raw, plain, rest []byte, err error) {
 	}
 	raw, rest = data[:8+int(packed)], data[8+int(packed):]
 	buf := bytes.Clone(raw[8:])
-	nkpiCrypt(p.key, nkpiStringSalt, buf)
+	keys.crypt(p.key, nkpiStringSalt, buf)
 	if plain, err = nkpiInflate(buf, int(size)); err != nil {
 		return nil, nil, nil, fmt.Errorf("pool %s: %w", p.key, err)
 	}
@@ -287,11 +316,11 @@ func (p nkpiStrings) split(data []byte) (raw, plain, rest []byte, err error) {
 // readStrings puts the strings of both pools into one table, in pool order.
 func (k *nkpiArchive) readStrings(section []byte) (*StringTable, error) {
 	// The purpose of the first 8 bytes is unknown.
-	_, ascii, rest, err := nkpiASCII.split(section[min(nkpiNamesLead, len(section)):])
+	_, ascii, rest, err := k.keys.ascii.split(k.keys, section[min(nkpiNamesLead, len(section)):])
 	if err != nil {
 		return nil, err
 	}
-	_, wide, _, err := nkpiWide.split(rest)
+	_, wide, _, err := k.keys.wide.split(k.keys, rest)
 	if err != nil {
 		return nil, err
 	}
@@ -403,7 +432,7 @@ func (k *nkpiArchive) measure(raw []byte, kind uint32, sums []uint32) (int, uint
 		for i := 0; i+5 <= len(raw); i += 5 {
 			v := binary.LittleEndian.Uint32(raw[i+1:])
 			if nkpiIsString(raw[i]) {
-				if idx := k.stringIndex(v); idx != nkpiNoString {
+				if idx := k.stringIndex(v); idx != NkpiEmptyString && idx != nkpiBadString {
 					v = sums[idx]
 				}
 			}
@@ -477,7 +506,7 @@ func (a *Archive) inflateNkpi(group uint32) ([]byte, error) {
 	_, err := f.ReadAt(buf, g.offset)
 	a.mu.RUnlock()
 	if err == nil {
-		nkpiCrypt("bODy", nkpiDataSalt, buf)
+		a.nkpi.keys.crypt(a.nkpi.keys.body, nkpiDataSalt, buf)
 		buf, err = nkpiInflate(buf, g.size)
 	}
 	if err != nil {

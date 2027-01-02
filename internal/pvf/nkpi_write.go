@@ -112,7 +112,7 @@ func (p *nkpiGrowingPool) append(b []byte) {
 	p.plain = append(p.plain, b...)
 }
 
-func (p *nkpiGrowingPool) encode() ([]byte, error) {
+func (p *nkpiGrowingPool) encode(keys nkpiKeyset) ([]byte, error) {
 	if !p.grown {
 		return p.raw, nil
 	}
@@ -120,7 +120,7 @@ func (p *nkpiGrowingPool) encode() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	nkpiCrypt(p.key, nkpiStringSalt, packed)
+	keys.crypt(p.key, nkpiStringSalt, packed)
 	out := binary.LittleEndian.AppendUint32(nil, uint32(len(packed))^p.mask)
 	out = binary.LittleEndian.AppendUint32(out, uint32(len(p.plain))^uint32(len(packed)))
 	return append(out, packed...), nil
@@ -157,6 +157,9 @@ type nkpiWriter struct {
 
 // ref returns the reference to a string of the string table, and adds the string if it is new.
 func (w *nkpiWriter) ref(idx uint32) (uint32, error) {
+	if idx == NkpiEmptyString {
+		return NkpiEmptyString, nil
+	}
 	if int64(idx) < int64(len(w.a.nkpi.refs)) {
 		return w.a.nkpi.refs[idx], nil
 	}
@@ -231,7 +234,7 @@ func (w *nkpiWriter) flush() error {
 	if err != nil {
 		return err
 	}
-	nkpiCrypt("bODy", nkpiDataSalt, packed)
+	w.a.nkpi.keys.crypt(w.a.nkpi.keys.body, nkpiDataSalt, packed)
 	w.body = append(w.body, packed...)
 	if w.bodyLen += int64(len(packed)); w.bodyLen > nkpiMaxOffset {
 		return errors.New("the archive exceeds 2 GB")
@@ -269,7 +272,8 @@ func (a *Archive) repackNkpi(opts RepackOptions) (func(*bufio.Writer) error, err
 	if err != nil {
 		return nil, err
 	}
-	s, err := readNkpiSections(a.file, fi.Size())
+	keys := a.nkpi.keys
+	s, err := readNkpiSections(a.file, fi.Size(), keys)
 	if err != nil {
 		return nil, err
 	}
@@ -285,16 +289,16 @@ func (a *Archive) repackNkpi(opts RepackOptions) (func(*bufio.Writer) error, err
 	w := &nkpiWriter{
 		a: a, st: opts.StringTable, added: map[string]uint32{},
 		table: s.table, groups: s.groups, files: len(s.table) / nkpiFileLen, bodyLen: s.bodyLen,
-		ascii: nkpiGrowingPool{nkpiStrings: nkpiASCII}, wide: nkpiGrowingPool{nkpiStrings: nkpiWide},
+		ascii: nkpiGrowingPool{nkpiStrings: keys.ascii}, wide: nkpiGrowingPool{nkpiStrings: keys.wide},
 	}
 	if w.st == nil {
 		w.st = a.stringTable
 	}
 	rest := s.names[nkpiNamesLead:]
-	if w.ascii.raw, w.ascii.plain, rest, err = nkpiASCII.split(rest); err != nil {
+	if w.ascii.raw, w.ascii.plain, rest, err = keys.ascii.split(keys, rest); err != nil {
 		return nil, err
 	}
-	if w.wide.raw, w.wide.plain, rest, err = nkpiWide.split(rest); err != nil {
+	if w.wide.raw, w.wide.plain, rest, err = keys.wide.split(keys, rest); err != nil {
 		return nil, err
 	}
 	if n := len(w.wide.plain); len(rest) > 0 || n%2 != 0 || !bytes.HasSuffix(w.ascii.plain, []byte{0}) || !bytes.HasSuffix(w.wide.plain, []byte{0, 0}) {
@@ -338,11 +342,11 @@ func (a *Archive) repackNkpi(opts RepackOptions) (func(*bufio.Writer) error, err
 		return nil, err
 	}
 
-	ascii, err := w.ascii.encode()
+	ascii, err := w.ascii.encode(keys)
 	if err != nil {
 		return nil, err
 	}
-	wide, err := w.wide.encode()
+	wide, err := w.wide.encode(keys)
 	if err != nil {
 		return nil, err
 	}
@@ -354,9 +358,9 @@ func (a *Archive) repackNkpi(opts RepackOptions) (func(*bufio.Writer) error, err
 	} {
 		binary.LittleEndian.PutUint32(header[field:], uint32(v))
 	}
-	nkpiCrypt("hEAd", nkpiDataSalt, header)
-	nkpiCrypt("hash", nkpiDataSalt, s.hash)
-	nkpiCrypt("grpi", nkpiDataSalt, w.groups)
+	keys.crypt(keys.head, nkpiDataSalt, header)
+	keys.crypt(keys.hash, nkpiDataSalt, s.hash)
+	keys.crypt(keys.grpi, nkpiDataSalt, w.groups)
 
 	return func(out *bufio.Writer) error {
 		for _, part := range [][]byte{header, w.table, s.hash, names, w.groups} {
@@ -590,9 +594,13 @@ func sameScript(want []byte, wantStrings *StringTable, got []byte, gotStrings *S
 	for i := range x {
 		same := x[i] == y[i]
 		if kind, ok := nkpiRawType(x[i].Type); ok && nkpiIsString(kind) {
-			s, found := wantStrings.Get(int(x[i].Value))
-			t, stored := gotStrings.Get(int(y[i].Value))
-			same = x[i].Type == y[i].Type && found && stored && s == t
+			if x[i].Value == NkpiEmptyString && y[i].Value == NkpiEmptyString {
+				same = x[i].Type == y[i].Type
+			} else {
+				s, found := wantStrings.Get(int(x[i].Value))
+				t, stored := gotStrings.Get(int(y[i].Value))
+				same = x[i].Type == y[i].Type && found && stored && s == t
+			}
 		}
 		if !same {
 			return fmt.Errorf("token %d differs", i)
@@ -651,10 +659,10 @@ func (a *Archive) checkNkpiLayout(base *Archive, overrides []FileOverride) error
 	if !bytes.HasPrefix(s.groups, old.groups) {
 		return errors.New("the old groups have changed")
 	}
-	if err := sameStrings(old.names, s.names); err != nil {
+	if err := sameStrings(old.names, s.names, a.nkpi.keys); err != nil {
 		return err
 	}
-	if err := a.checkNkpiHash(s); err != nil {
+	if err := a.checkNkpiHash(s, old); err != nil {
 		return err
 	}
 	base.mu.RLock()
@@ -692,22 +700,22 @@ func (a *Archive) nkpiSections() (*nkpiSections, error) {
 	if err != nil {
 		return nil, err
 	}
-	return readNkpiSections(a.file, fi.Size())
+	return readNkpiSections(a.file, fi.Size(), a.nkpi.keys)
 }
 
 // sameStrings reports an error unless the pools of now start with those of was.
-func sameStrings(was, now []byte) error {
+func sameStrings(was, now []byte, keys nkpiKeyset) error {
 	if !bytes.Equal(was[:nkpiNamesLead], now[:nkpiNamesLead]) {
 		return errors.New("the start of the string section has changed")
 	}
 	was, now = was[nkpiNamesLead:], now[nkpiNamesLead:]
-	for _, pool := range []nkpiStrings{nkpiASCII, nkpiWide} {
+	for _, pool := range []nkpiStrings{keys.ascii, keys.wide} {
 		var x, y []byte
 		var err error
-		if _, x, was, err = pool.split(was); err != nil {
+		if _, x, was, err = pool.split(keys, was); err != nil {
 			return err
 		}
-		if _, y, now, err = pool.split(now); err != nil {
+		if _, y, now, err = pool.split(keys, now); err != nil {
 			return err
 		}
 		if !bytes.HasPrefix(y, x) {
@@ -717,10 +725,18 @@ func sameStrings(was, now []byte) error {
 	return nil
 }
 
-func (a *Archive) checkNkpiHash(s *nkpiSections) error {
+func (a *Archive) checkNkpiHash(s, old *nkpiSections) error {
 	h, err := parseNkpiHash(s.hash)
 	if err != nil {
 		return err
+	}
+	oldHash, err := parseNkpiHash(old.hash)
+	if err != nil {
+		return err
+	}
+	wasNamed := make(map[uint32]bool, len(oldHash.names))
+	for _, ref := range oldHash.names {
+		wasNamed[ref] = true
 	}
 	if len(h.files) != 2*len(a.entryList) {
 		return fmt.Errorf("the hash lists %d files, expected %d", len(h.files)/2, len(a.entryList))
@@ -738,18 +754,29 @@ func (a *Archive) checkNkpiHash(s *nkpiSections) error {
 		}
 	}
 	prev := ""
+	inNames := make(map[uint32]bool, len(h.names))
 	for i, ref := range h.names {
 		text, ok := a.stringTable.Get(int(a.nkpi.stringIndex(ref)))
 		if !ok || i > 0 && compareUTF16(prev, text) >= 0 {
 			return fmt.Errorf("the name list is out of order at entry %d", i)
 		}
-		if !used[ref] {
+		if !used[ref] && !wasNamed[ref] {
 			return fmt.Errorf("the name list contains %q, which no file uses", text)
 		}
+		inNames[ref] = true
 		prev = text
 	}
-	if len(used) != len(h.names) {
-		return fmt.Errorf("the name list has %d entries, expected %d", len(h.names), len(used))
+	for ref := range wasNamed {
+		if !inNames[ref] {
+			text, _ := a.stringTable.Get(int(a.nkpi.stringIndex(ref)))
+			return fmt.Errorf("the name list lost %q", text)
+		}
+	}
+	for ref := range used {
+		if !inNames[ref] {
+			text, _ := a.stringTable.Get(int(a.nkpi.stringIndex(ref)))
+			return fmt.Errorf("the name list is missing %q", text)
+		}
 	}
 	return nil
 }

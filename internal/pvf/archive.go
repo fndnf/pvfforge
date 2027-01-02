@@ -84,15 +84,19 @@ func Open(path string, opts OpenOptions) (*Archive, error) {
 
 	switch magic := readMagic(f); {
 	case bytes.Equal(magic, nkpiMagic):
-		a, err := openNkpi(path, f, fi.Size())
+		a, err := openNkpi(path, f, fi.Size(), nkpiNewKeys)
 		if err != nil {
 			_ = f.Close()
 			return nil, fmt.Errorf("open NKPI pvf %q: %w", path, err)
 		}
 		return a, nil
 	case bytes.Equal(magic, oldNkpiMagic):
-		_ = f.Close()
-		return nil, fmt.Errorf("open pvf %q: %w", path, ErrOldNkpi)
+		a, err := openNkpi(path, f, fi.Size(), nkpiOldKeys)
+		if err != nil {
+			_ = f.Close()
+			return nil, fmt.Errorf("open NKPI pvf %q: %w", path, err)
+		}
+		return a, nil
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		_ = f.Close()
@@ -730,7 +734,6 @@ func checkFooter(f *os.File, size int64) bool {
 var (
 	// ErrEncryptedHeader means the file is a pvfUtility pack whose header was scrambled afterwards.
 	ErrEncryptedHeader = errors.New("PVF 文件头已被加密（常见于客户端自带的 Script.pvf），请改用未加密的 Script.pvf，例如服务端使用的那份")
-	ErrOldNkpi         = errors.New("这是使用旧密钥的 NKPI 格式 PVF，PvfForge 目前只支持 DNF90 等新版客户端使用的 NKPI 格式和旧版 Script.pvf")
 	ErrUnknownHeader   = errors.New("无法识别的 PVF 文件头：文件可能已加密、已损坏，或不是 Script.pvf，请改用未加密的 Script.pvf")
 )
 

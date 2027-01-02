@@ -176,6 +176,9 @@ func (w *Workspace) inspectScript(p string, raw, baseline []byte) []finding {
 				}
 			}
 		case hasStringIndex(t.Type):
+			if w.isNkpi() && t.Value == pvf.NkpiEmptyString {
+				break
+			}
 			s, ok := str(t.Value)
 			if !ok {
 				add(SeverityError, IssueStringIndex, fmt.Sprintf("idx:%d", t.Value),

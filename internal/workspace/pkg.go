@@ -320,6 +320,9 @@ func exportBinaryScript(filePath string, raw []byte, st *pvf.StringTable, sv *pv
 		}
 		if hasStringIndex(t.Type) {
 			s, ok := st.Get(int(t.Value))
+			if !ok && t.Value == pvf.NkpiEmptyString {
+				s, ok = "", true
+			}
 			if !ok {
 				return "", "", fmt.Errorf("string index %d out of range", t.Value)
 			}

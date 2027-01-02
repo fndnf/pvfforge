@@ -465,6 +465,10 @@ func (tx *txn) compileText(filePath, text string, original []byte) ([]byte, erro
 		if !hasStringIndex(t.Type) {
 			continue
 		}
+		if t.Value == pvf.NkpiEmptyString {
+			origIdx[""] = append(origIdx[""], pvf.NkpiEmptyString)
+			continue
+		}
 		if s, ok := tx.str(t.Value); ok {
 			key := unifyNewlines(s)
 			if t.Type == pvf.TokenSection && len(origIdx[key]) == 0 && strings.Contains(s, "][") {
